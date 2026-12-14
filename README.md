@@ -253,8 +253,10 @@ all. Filling it in trades that for one less field during setup.
 
 ## Replacing the icon
 
-`icons/icon.svg` is the source. iOS ignores SVG for Home Screen icons, so PNGs
-at 180, 192 and 512 px are also required. Any converter works; keep the same
+`icons/icon.svg` is the source, and matches the native app's
+`VocabSync/AppIcon.icon` (same green, same glyph) without its Liquid Glass.
+iOS ignores SVG for Home Screen icons, so PNGs at 180, 192 and 512 px are also
+required. Any converter works; keep the same
 filenames and the background opaque, since iOS applies its own rounded mask.
 
 ## Running it locally
