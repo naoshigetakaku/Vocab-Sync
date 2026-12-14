@@ -1,0 +1,1348 @@
+/* ==========================================================================
+   app.css — VocabSync on the web, drawn like the iPhone and iPad apps.
+
+   The screens, their order and their type follow the native SwiftUI views
+   one for one. The one thing left out on purpose is Liquid Glass: bars,
+   buttons and sheets here are flat, opaque surfaces with a soft shadow, not
+   blurred glass, which costs far too much to paint in a browser.
+
+   Phone layout by default; `min-width: 768px` is the iPad layout (the
+   native app's regular size class): the tab bar floats at the top and the
+   list and the chosen word sit side by side.
+   ========================================================================== */
+
+/* --- Tokens --------------------------------------------------------------- */
+
+:root {
+  color-scheme: light dark;
+
+  /* iOS system colours. */
+  --bg:          #FFFFFF;   /* systemBackground: the list, the cards screen */
+  --raised:      #F2F2F7;   /* secondarySystemBackground: the cards */
+  --grouped:     #F2F2F7;   /* systemGroupedBackground: Settings, the editor */
+  --grouped-row: #FFFFFF;   /* secondarySystemGroupedBackground */
+  --elevated:    #FFFFFF;   /* sheets */
+  --chrome:      #FFFFFF;   /* the tab bar and the bar buttons */
+  --chrome-line: rgba(0, 0, 0, 0.06);
+  --chrome-shadow: 0 6px 22px rgba(0, 0, 0, 0.10), 0 1px 3px rgba(0, 0, 0, 0.06);
+  --menu:        #FFFFFF;
+
+  --label:      #000000;
+  --secondary:  rgba(60, 60, 67, 0.60);
+  --tertiary:   rgba(60, 60, 67, 0.30);
+  --separator:  rgba(60, 60, 67, 0.29);
+  --fill:       rgba(120, 120, 128, 0.12);
+  --fill-strong:rgba(120, 120, 128, 0.20);
+  --segment-pill: #FFFFFF;
+  --segment-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+
+  --red:    #FF3B30;
+  --green:  #34C759;
+  --orange: #FF9500;
+  --gray:   #8E8E93;
+  --scrim:  rgba(0, 0, 0, 0.20);
+
+  /* Word colours. The key is stored, never the hex, so the same word picks
+     the shade pitched for light or dark. Same values as Config.swift. */
+  --word-red:      #DC2626;
+  --word-orange:   #E05A0C;
+  --word-amber:    #C07A00;
+  --word-yellow:   #9E8500;
+  --word-lime:     #5A9B10;
+  --word-green:    #0E8A45;
+  --word-teal:     #0A8A80;
+  --word-cyan:     #0678A8;
+  --word-blue:     #1D5FD8;
+  --word-indigo:   #3B3BC9;
+  --word-violet:   #6D28D9;
+  --word-purple:   #9124B0;
+  --word-magenta:  #C01B84;
+  --word-pink:     #DE2963;
+  --word-grey:     #6B6B6B;
+
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto,
+          "Helvetica Neue", Arial, sans-serif;
+  /* The iPhone tab labels: heavy industrial capitals, like the keyboard's
+     language key. DIN Condensed ships with iOS and macOS. */
+  --font-badge: "DIN Condensed", "DINCondensed-Bold", "Arial Narrow", "Roboto Condensed",
+                var(--font);
+
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --spring: cubic-bezier(0.34, 1.32, 0.64, 1);
+
+  --safe-top:    env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left:   env(safe-area-inset-left, 0px);
+  --safe-right:  env(safe-area-inset-right, 0px);
+
+  /* Room the floating tab bar takes at the bottom (phone) or top (wide). */
+  --tabbar-h: 62px;
+  --chrome-top: 0px;
+  --chrome-bottom: calc(var(--tabbar-h) + max(var(--safe-bottom), 12px) + 16px);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg:          #000000;
+    --raised:      #1C1C1E;
+    --grouped:     #000000;
+    --grouped-row: #1C1C1E;
+    --elevated:    #1C1C1E;
+    --chrome:      #2C2C2E;
+    --chrome-line: rgba(255, 255, 255, 0.07);
+    --chrome-shadow: 0 6px 22px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.4);
+    --menu:        #2C2C2E;
+
+    --label:      #FFFFFF;
+    --secondary:  rgba(235, 235, 245, 0.60);
+    --tertiary:   rgba(235, 235, 245, 0.30);
+    --separator:  rgba(84, 84, 88, 0.60);
+    --fill:       rgba(118, 118, 128, 0.24);
+    --fill-strong:rgba(118, 118, 128, 0.34);
+    --segment-pill: #636366;
+    --segment-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+
+    --red:    #FF453A;
+    --green:  #30D158;
+    --orange: #FF9F0A;
+    --scrim:  rgba(0, 0, 0, 0.48);
+
+    --word-red:      #FF8080;
+    --word-orange:   #FFA351;
+    --word-amber:    #F5C244;
+    --word-yellow:   #E6D84A;
+    --word-lime:     #AEE04F;
+    --word-green:    #4FD98B;
+    --word-teal:     #3FD6C8;
+    --word-cyan:     #54C8EE;
+    --word-blue:     #84A9FF;
+    --word-indigo:   #A0A2FF;
+    --word-violet:   #BC9BFF;
+    --word-purple:   #E29AF4;
+    --word-magenta:  #FF8CCB;
+    --word-pink:     #FF93B4;
+    --word-grey:     #A3A3A3;
+  }
+
+  /* Dim: Notion's dark mode, #191919 for the page and #252525 for anything
+     raised off it. In light mode Dim and Default look the same. */
+  :root[data-theme="dim"] {
+    --bg:          #191919;
+    --raised:      #252525;
+    --grouped:     #191919;
+    --grouped-row: #252525;
+    --elevated:    #252525;
+    --chrome:      #2F2F2F;
+    --menu:        #2F2F2F;
+  }
+}
+
+@media (min-width: 768px) {
+  :root {
+    --tabbar-h: 48px;
+    --chrome-top: calc(var(--tabbar-h) + 20px);
+    --chrome-bottom: 32px;
+  }
+}
+
+/* --- Base ----------------------------------------------------------------- */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; background: var(--bg); }
+
+body {
+  margin: 0;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--label);
+  font-family: var(--font);
+  font-size: 17px;
+  line-height: 1.3;
+  letter-spacing: -0.012em;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  overscroll-behavior: none;
+}
+
+h1, h2, h3, p { margin: 0; font: inherit; }
+ul { margin: 0; padding: 0; list-style: none; }
+button, input, textarea, select { font: inherit; color: inherit; letter-spacing: inherit; }
+button { -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+
+button, a, .word-row, .flashcard, .tabbar, .navbar, .swatch, .sheet__grip {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.detail-content, .flashcard__back { -webkit-user-select: text; user-select: text; }
+
+:focus:not(:focus-visible) { outline: none; }
+:focus-visible { outline: 2px solid var(--label); outline-offset: 2px; }
+
+.icon { display: inline-flex; flex: none; }
+.icon__svg {
+  width: 1em;
+  height: 1em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Word colours apply to the word itself and nowhere else. */
+[data-color="red"]     { --word: var(--word-red); }
+[data-color="orange"]  { --word: var(--word-orange); }
+[data-color="amber"]   { --word: var(--word-amber); }
+[data-color="yellow"]  { --word: var(--word-yellow); }
+[data-color="lime"]    { --word: var(--word-lime); }
+[data-color="green"]   { --word: var(--word-green); }
+[data-color="teal"]    { --word: var(--word-teal); }
+[data-color="cyan"]    { --word: var(--word-cyan); }
+[data-color="blue"]    { --word: var(--word-blue); }
+[data-color="indigo"]  { --word: var(--word-indigo); }
+[data-color="violet"]  { --word: var(--word-violet); }
+[data-color="purple"]  { --word: var(--word-purple); }
+[data-color="magenta"] { --word: var(--word-magenta); }
+[data-color="pink"]    { --word: var(--word-pink); }
+[data-color="grey"]    { --word: var(--word-grey); }
+.word-colour { color: var(--word, var(--label)); }
+
+.wide-only { display: none !important; }
+@media (min-width: 768px) {
+  .wide-only { display: inline-flex !important; }
+  .phone-only { display: none !important; }
+}
+
+/* --- Shell ---------------------------------------------------------------- */
+
+.app { position: fixed; inset: 0; }
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+.screen--grouped { background: var(--grouped); }
+
+.scroller {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding-bottom: var(--chrome-bottom);
+}
+
+.screen.is-entering { animation: fade-in 220ms var(--ease) both; }
+
+/* --- Navigation bar ------------------------------------------------------- */
+
+/* The large title scrolls with the content; once it has gone under the bar
+   the small one fades in, and the bar takes the page colour with a soft edge
+   instead of a hard line (the web's stand-in for the scroll edge effect). */
+.navbar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  min-height: calc(var(--safe-top) + var(--chrome-top) + 54px);
+  padding: calc(var(--safe-top) + var(--chrome-top) + 6px)
+           max(16px, var(--safe-right)) 4px max(16px, var(--safe-left));
+}
+
+.navbar::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 -14px;
+  z-index: -1;
+  background: linear-gradient(var(--page, var(--bg)) calc(100% - 14px), transparent);
+  opacity: 0;
+  transition: opacity 180ms var(--ease);
+  pointer-events: none;
+}
+
+.screen--grouped .navbar,
+.cover .navbar { --page: var(--grouped); }
+
+.navbar.is-collapsed::before,
+.navbar--fixed-title::before,
+.navbar--sheet::before { opacity: 1; }
+
+.navbar__leading { display: flex; align-items: center; gap: 8px; justify-self: start; }
+.navbar__trailing { display: flex; align-items: center; gap: 8px; justify-self: end; }
+
+.navbar__title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 17px;
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 160ms var(--ease);
+}
+
+.navbar.is-collapsed .navbar__title,
+.navbar--fixed-title .navbar__title,
+.navbar--sheet .navbar__title { opacity: 1; }
+
+.navbar__subtitle {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.navbar__subtitle:empty { display: none; }
+
+.large-title {
+  padding: 2px max(16px, var(--safe-right)) 10px max(16px, var(--safe-left));
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+}
+
+/* --- Bar buttons ---------------------------------------------------------- */
+
+.bar-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0.5px solid var(--chrome-line);
+  border-radius: 999px;
+  background: var(--chrome);
+  box-shadow: var(--chrome-shadow);
+  color: var(--label);
+  font-size: 20px;
+  cursor: pointer;
+  transition: transform 140ms var(--ease), opacity 140ms var(--ease);
+}
+
+.bar-button:active { transform: scale(0.92); }
+.bar-button .icon__svg { stroke-width: 2.1; }
+
+.bar-button--text {
+  padding: 0 14px;
+  font-size: 15px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.bar-button--text .icon { font-size: 17px; }
+
+.bar-button--prominent {
+  border-color: transparent;
+  background: var(--label);
+  color: var(--bg);
+}
+
+.bar-button:disabled {
+  opacity: 0.35;
+  cursor: default;
+  transform: none;
+}
+
+/* Several buttons sharing one capsule, as a toolbar item group does. */
+.bar-group {
+  display: inline-flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 2px;
+  border: 0.5px solid var(--chrome-line);
+  border-radius: 999px;
+  background: var(--chrome);
+  box-shadow: var(--chrome-shadow);
+}
+
+.bar-group .bar-button {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.bar-button--danger { color: var(--red); }
+
+.sync-icon .icon__svg { transition: transform 300ms var(--ease); }
+.is-syncing .sync-icon .icon__svg { animation: spin 1s linear infinite; }
+
+.spinner {
+  display: inline-block;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2.5px solid var(--fill-strong);
+  border-top-color: var(--secondary);
+  animation: spin 0.8s linear infinite;
+}
+
+/* --- Tab bar -------------------------------------------------------------- */
+
+.tabbar {
+  --tab-w: 88px;
+  --tab-index: 0;
+  position: fixed;
+  z-index: 20;
+  left: 50%;
+  bottom: max(var(--safe-bottom), 12px);
+  display: grid;
+  grid-template-columns: repeat(3, var(--tab-w));
+  height: var(--tabbar-h);
+  padding: 4px;
+  border: 0.5px solid var(--chrome-line);
+  border-radius: 999px;
+  background: var(--chrome);
+  box-shadow: var(--chrome-shadow);
+  transform: translateX(-50%);
+}
+
+.tabbar__pill {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: var(--tab-w);
+  border-radius: 999px;
+  background: var(--fill);
+  transform: translateX(calc(var(--tab-index) * 100%));
+  transition: transform 300ms var(--spring);
+}
+
+.tabbar__tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--label);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.tabbar__tab:active { transform: scale(0.95); }
+
+/* The tab's name in heavy condensed capitals. DIN Condensed has no heavier
+   cut, so the letters are thickened with a stroke in the same colour. */
+.tabbar__badge {
+  font-family: var(--font-badge);
+  font-size: 23px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 1.2px;
+  padding-top: 3px;
+  -webkit-text-stroke: 0.9px currentColor;
+}
+
+.tabbar__title { display: none; }
+
+.tabbar__badge.is-changed { animation: label-swap 240ms var(--spring) both; }
+
+@media (min-width: 768px) {
+  /* The iPad tab bar floats at the top, with the tabs' full names. */
+  .tabbar {
+    --tab-w: 104px;
+    top: calc(var(--safe-top) + 12px);
+    bottom: auto;
+  }
+  .tabbar__badge { display: none; }
+  .tabbar__title {
+    display: block;
+    font-size: 15px;
+    font-weight: 600;
+  }
+}
+
+/* --- Segmented control ---------------------------------------------------- */
+
+.segmented {
+  --count: 2;
+  --index: 0;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--count), 1fr);
+  height: 34px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--fill);
+}
+
+.segmented__pill {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc((100% - 6px) / var(--count));
+  border-radius: 999px;
+  background: var(--segment-pill);
+  box-shadow: var(--segment-shadow);
+  transform: translateX(calc(var(--index) * 100%));
+  transition: transform 280ms var(--spring);
+}
+
+.segmented__option {
+  position: relative;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--label);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.segmented__option[aria-selected="true"],
+.segmented__option[aria-checked="true"] { font-weight: 600; }
+
+.list-filter { margin: 4px max(16px, var(--safe-right)) 8px max(16px, var(--safe-left)); }
+.segmented--fill { width: 100%; }
+
+/* --- Word list ------------------------------------------------------------ */
+
+.word-list { padding-bottom: 8px; }
+
+.word-item {
+  position: relative;
+  overflow: hidden;
+}
+
+/* The separator starts where the text does, as a plain List's does, and
+   travels with the row when it is swiped. */
+.word-row::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: max(16px, var(--safe-left));
+  height: 0.5px;
+  background: var(--separator);
+  pointer-events: none;
+}
+
+.word-row {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 11px max(16px, var(--safe-right)) 11px max(16px, var(--safe-left));
+  border: 0;
+  background: var(--bg);
+  font-size: 17px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms var(--ease);
+}
+
+.word-row__text { transition: opacity 250ms var(--ease); }
+.word-item:last-child .word-row::after { display: none; }
+
+.word-row__text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--word, var(--label));
+}
+
+.word-row:active { background: var(--fill); }
+.word-row.is-pending .word-row__text { opacity: 0.5; }
+
+/* Swipe actions: the row slides over a full-height button already in
+   place, grey Archive on the right, green Restore on the left. */
+.word-item__action {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 20px;
+  color: #FFFFFF;
+  font-size: 15px;
+  font-weight: 600;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.word-item__action .icon { font-size: 19px; }
+.word-item__action--restore { justify-content: flex-start; background: var(--green); }
+.word-item__action--archive { justify-content: flex-end; background: var(--gray); }
+
+.word-item.is-right .word-item__action--restore,
+.word-item.is-left  .word-item__action--archive { opacity: 1; }
+
+.word-item.is-swiping .word-row { transform: translateX(var(--row-x, 0px)); transition: none; }
+.word-item.is-exiting .word-row {
+  transform: translateX(var(--row-x, 0px));
+  transition: transform 190ms var(--ease);
+}
+.word-item.is-reset .word-row { transform: none !important; transition: none !important; }
+.word-item.is-collapsing { transition: height 200ms var(--ease), opacity 200ms var(--ease); opacity: 0; }
+
+
+/* --- "Content unavailable" ------------------------------------------------ */
+
+.unavailable {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 60%;
+  padding: 48px 32px;
+  text-align: center;
+}
+
+.unavailable__icon { font-size: 46px; color: var(--secondary); margin-bottom: 6px; }
+.unavailable__icon .icon__svg { stroke-width: 1.6; }
+.unavailable__title { font-size: 22px; font-weight: 700; }
+.unavailable__text { font-size: 15px; color: var(--secondary); max-width: 320px; }
+
+.pill-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 11px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--fill-strong);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pill-button .icon { font-size: 16px; }
+.pill-button--prominent { background: var(--label); color: var(--bg); }
+.pill-button:active { transform: scale(0.96); }
+
+/* --- Split view (iPad and wider) ------------------------------------------ */
+
+.split { flex: 1 1 auto; min-height: 0; display: flex; }
+.split__primary { flex: 1 1 auto; display: flex; flex-direction: column; }
+.split__secondary { display: none; }
+
+@media (min-width: 768px) {
+  .split__primary {
+    flex: 0 0 clamp(300px, 36vw, 400px);
+    border-right: 0.5px solid var(--separator);
+  }
+
+  .split__secondary {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+  }
+
+  /* On iPad a row is chosen like any list row: a rounded highlight. */
+  .word-row::after { left: 24px; right: 8px; }
+  .word-row { border-radius: 12px; padding-inline: 16px; }
+  .word-item { padding: 0 8px; }
+  .word-item.is-selected .word-row { background: var(--fill-strong); }
+  .word-item .word-item__action { left: 8px; right: 8px; border-radius: 12px; }
+}
+
+.detail-pane {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.detail-pane .toolbar {
+  padding: calc(var(--safe-top) + var(--chrome-top) + 6px) 24px 6px;
+}
+
+.detail-pane__body { padding-bottom: 32px; }
+
+/* --- Word detail ---------------------------------------------------------- */
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 16px 8px;
+}
+
+.toolbar__spacer { flex: 1; }
+
+.detail-content {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 8px 16px 24px;
+}
+
+.detail-pane .detail-content {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 24px 32px;
+}
+
+.detail-content__tags { display: flex; align-items: center; gap: 12px; min-height: 20px; }
+.detail-content__tags:empty { display: none; }
+
+.pos-badge { font-size: 15px; color: var(--secondary); }
+
+.archived-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--secondary);
+}
+
+.archived-label .icon { font-size: 13px; }
+
+.detail-content__word {
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: 0.005em;
+  overflow-wrap: anywhere;
+  color: var(--word, var(--label));
+}
+
+.detail-block { display: flex; flex-direction: column; gap: 6px; }
+
+.detail-block__title {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--secondary);
+}
+
+.detail-block__text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.35; }
+
+/* The YouGlish link, as a pill. */
+.word-links { display: flex; gap: 8px; }
+
+.link-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border: 0.5px solid var(--chrome-line);
+  border-radius: 999px;
+  background: var(--chrome);
+  box-shadow: var(--chrome-shadow);
+  color: var(--label);
+  font-size: 15px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: transform 140ms var(--ease);
+}
+
+.link-pill .icon { font-size: 17px; }
+.link-pill:active { transform: scale(0.95); }
+
+/* --- Sheets --------------------------------------------------------------- */
+
+.sheet {
+  position: fixed;
+  inset: auto 0 0 0;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0 0 var(--safe-bottom);
+  border: 0;
+  border-radius: 28px 28px 0 0;
+  background: var(--elevated);
+  color: var(--label);
+  box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.12);
+  overflow: hidden;
+  transform: translateY(var(--drag-y, 0px));
+}
+
+.sheet[open] { display: flex; flex-direction: column; }
+.sheet::backdrop { background: var(--scrim); }
+.sheet:focus-visible { outline: none; }
+
+.sheet--medium { height: min(58dvh, 560px); max-height: calc(100dvh - var(--safe-top) - 12px); }
+.sheet--large { height: calc(100dvh - var(--safe-top) - 10px); }
+.sheet.screen--grouped { background: var(--grouped); }
+
+.sheet__grip {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  padding: 6px 0 2px;
+}
+
+.sheet__handle { width: 36px; height: 5px; border-radius: 999px; background: var(--tertiary); }
+.sheet__head { flex: none; }
+
+.sheet__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+.navbar--sheet {
+  position: relative;
+  min-height: 0;
+  padding: 14px 16px 8px;
+}
+
+/* A sheet grown to the full height keeps its corners off the screen's. */
+.sheet.is-expanded { height: calc(100dvh - var(--safe-top) - 10px); transition: height 280ms var(--ease); }
+
+@media (min-width: 768px) {
+  /* iPad: a form sheet in the middle of the screen. */
+  .sheet {
+    inset: 0;
+    width: min(560px, calc(100% - 48px));
+    margin: auto;
+    border-radius: 24px;
+    padding-bottom: 0;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.22);
+  }
+  .sheet--medium, .sheet--large, .sheet.is-expanded { height: min(680px, calc(100dvh - 80px)); }
+  .sheet__grip { display: none; }
+}
+
+/* --- Grouped forms -------------------------------------------------------- */
+
+.grouped { padding: 4px 0 24px; }
+
+.readable { width: 100%; }
+@media (min-width: 768px) { .readable { max-width: 680px; margin: 0 auto; } }
+
+.group { margin: 0 max(16px, var(--safe-right)) 26px max(16px, var(--safe-left)); }
+
+.group__header {
+  padding: 0 20px 8px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--secondary);
+}
+
+.group__body {
+  border-radius: 24px;
+  background: var(--grouped-row);
+  overflow: hidden;
+}
+
+.group__row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 12px 20px;
+}
+
+.group__row + .group__row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 20px;
+  right: 0;
+  height: 0.5px;
+  background: var(--separator);
+}
+
+.group__row--labeled { justify-content: space-between; }
+.group__value { color: var(--secondary); font-variant-numeric: tabular-nums; }
+
+.group__footer {
+  padding: 8px 20px 0;
+  font-size: 13px;
+  color: var(--secondary);
+}
+
+.group__footer--error { color: var(--red); }
+
+.status-warning {
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--orange);
+}
+
+.status-warning .icon { font-size: 16px; margin-top: 1px; }
+
+.field {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--label);
+  font-size: 17px;
+  line-height: 1.3;
+  outline: none;
+  resize: none;
+}
+
+.field::placeholder { color: var(--tertiary); }
+
+.field--url { field-sizing: content; min-height: 1.3em; overflow-wrap: anywhere; }
+.field--long { field-sizing: content; min-height: calc(3 * 1.3em); max-height: calc(8 * 1.3em); }
+
+.field--word {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--word, var(--label));
+}
+
+.setup-intro {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 max(16px, var(--safe-right)) 28px max(16px, var(--safe-left));
+  padding: 8px 20px;
+}
+
+.setup-intro__icon { font-size: 50px; color: var(--green); }
+.setup-intro__icon .icon__svg { stroke-width: 1.8; }
+.setup-intro__title { font-size: 22px; font-weight: 700; }
+.setup-intro__text { font-size: 15px; color: var(--secondary); }
+
+/* Part of speech: a menu button and its popup. */
+.menu-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 0 4px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--secondary);
+  font-size: 17px;
+  cursor: pointer;
+}
+
+.menu-button .icon { font-size: 15px; }
+
+.menu {
+  position: absolute;
+  z-index: 10;
+  min-width: 220px;
+  padding: 6px 0;
+  border-radius: 16px;
+  background: var(--menu);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.22), 0 0 0 0.5px var(--chrome-line);
+  animation: menu-in 180ms var(--spring) both;
+  transform-origin: top right;
+}
+
+.menu__option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 18px 11px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--label);
+  font-size: 17px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu__option:active,
+.menu__option:focus-visible { background: var(--fill); outline: none; }
+.menu__check { width: 16px; font-size: 15px; visibility: hidden; }
+.menu__option[aria-selected="true"] .menu__check { visibility: visible; }
+
+/* Colour: sixteen dots in a grid of eight. */
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 12px 2px;
+  width: 100%;
+  padding: 6px 0;
+}
+
+.swatch {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: center;
+  width: min(38px, 100%);
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.swatch__dot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--word, var(--label));
+  color: var(--grouped-row);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.swatch::after {
+  content: "";
+  position: absolute;
+  width: 36px;
+  height: 36px;
+  border: 2px solid var(--label);
+  border-radius: 50%;
+  opacity: 0;
+  transform: scale(0.85);
+  transition: opacity 160ms var(--ease), transform 200ms var(--spring);
+}
+
+.swatch[aria-checked="true"]::after { opacity: 1; transform: scale(1); }
+
+/* --- First-run cover ------------------------------------------------------ */
+
+.cover {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  animation: fade-in 200ms var(--ease) both;
+}
+
+.cover .scroller { padding-bottom: 40px; }
+
+/* --- Action sheet (confirmation) ------------------------------------------ */
+
+.action-sheet {
+  position: fixed;
+  inset: auto 0 0 0;
+  width: min(100% - 16px, 500px);
+  max-width: none;
+  margin: 0 auto calc(var(--safe-bottom) + 8px);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--label);
+  overflow: visible;
+}
+
+.action-sheet[open] { display: flex; flex-direction: column; gap: 8px; }
+.action-sheet::backdrop { background: var(--scrim); }
+.action-sheet:focus-visible { outline: none; }
+
+.action-sheet__group,
+.action-sheet__cancel {
+  border-radius: 20px;
+  background: var(--elevated);
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.16);
+  overflow: hidden;
+}
+
+.action-sheet__header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 20px 14px;
+  text-align: center;
+  border-bottom: 0.5px solid var(--separator);
+}
+
+.action-sheet__title { font-size: 13px; font-weight: 600; color: var(--secondary); }
+.action-sheet__message { font-size: 13px; color: var(--secondary); }
+.action-sheet__message:empty { display: none; }
+
+.action-sheet__button {
+  display: block;
+  width: 100%;
+  min-height: 56px;
+  padding: 0 20px;
+  border: 0;
+  background: transparent;
+  color: var(--label);
+  font-size: 19px;
+  cursor: pointer;
+}
+
+.action-sheet__button:active { background: var(--fill); }
+.action-sheet__button.is-destructive { color: var(--red); }
+.action-sheet__cancel { font-weight: 600; background: var(--elevated); }
+.action-sheet__cancel:active { background: var(--fill); }
+
+@media (min-width: 768px) {
+  .action-sheet { inset: 0; margin: auto; width: 340px; height: fit-content; }
+}
+
+/* --- Toast ---------------------------------------------------------------- */
+
+.toast {
+  position: fixed;
+  z-index: 60;
+  left: 50%;
+  bottom: calc(max(var(--safe-bottom), 12px) + var(--tabbar-h) + 22px);
+  max-width: calc(100% - 48px);
+  padding: 12px 18px;
+  border: 0.5px solid var(--chrome-line);
+  border-radius: 999px;
+  background: var(--chrome);
+  box-shadow: var(--chrome-shadow);
+  font-size: 15px;
+  font-weight: 500;
+  text-align: center;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+@media (min-width: 768px) { .toast { bottom: calc(var(--safe-bottom) + 32px); } }
+
+/* --- Install hint (Safari only, until the app is on the Home Screen) ------ */
+
+.banner {
+  position: fixed;
+  z-index: 40;
+  left: 16px;
+  right: 16px;
+  top: calc(var(--safe-top) + 10px);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px 12px 18px;
+  border-radius: 20px;
+  background: var(--chrome);
+  box-shadow: var(--chrome-shadow);
+  font-size: 15px;
+}
+
+.banner__text { flex: 1; }
+.banner__action {
+  border: 0;
+  border-radius: 999px;
+  padding: 8px 14px;
+  background: var(--label);
+  color: var(--bg);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* --- Cards ---------------------------------------------------------------- */
+
+#screen-cards .navbar { position: relative; flex: none; }
+
+.cards-corner-count {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 768px) {
+  /* The count moves to the corner, where the iPad app has it. */
+  #screen-cards .navbar__subtitle { display: none; }
+}
+
+.cards {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+  outline: none;
+}
+
+.cards::-webkit-scrollbar { display: none; }
+
+.card-slot {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  height: var(--card-h, 60vh);
+  padding: 0 20px;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  perspective: 1400px;
+  will-change: transform, filter, opacity;
+}
+
+.flashcard {
+  position: relative;
+  width: 100%;
+  max-width: var(--card-max, none);
+  height: 100%;
+  border-radius: 36px;
+  cursor: pointer;
+  transform-style: preserve-3d;
+  transition: transform 260ms cubic-bezier(0.15, 0.75, 0.3, 1);
+}
+
+.flashcard.is-flipped { transform: rotateY(180deg); }
+
+.flashcard__face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  border: 0.5px solid var(--separator);
+  border-radius: 36px;
+  background: var(--raised);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.10), 0 6px 28px rgba(0, 0, 0, 0.12);
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  overflow: hidden;
+}
+
+.flashcard__back { transform: rotateY(180deg); }
+
+.flashcard__word {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 16px 60px;
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1.12;
+  text-align: center;
+  overflow-wrap: anywhere;
+  color: var(--word, var(--label));
+}
+
+.flashcard__scroll {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Short content sits in the middle; long content scrolls from the top. */
+.flashcard__content {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin: auto 0;
+  padding: 28px 28px 112px;
+}
+
+.flashcard__title {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+  color: var(--word, var(--label));
+}
+
+.flashcard__empty { color: var(--secondary); }
+
+.flashcard .word-links {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 84px;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.flashcard .link-pill { pointer-events: auto; }
+
+@media (min-width: 768px) {
+  .flashcard__word { font-size: 60px; }
+  .flashcard__title { font-size: 34px; }
+  .flashcard__content { padding: 40px 40px 112px; }
+  .flashcard__content .detail-block__text { font-size: 20px; }
+}
+
+.cards.is-reshuffling { opacity: 0; filter: blur(6px); transition: opacity 150ms ease-in, filter 150ms ease-in; }
+.cards.is-dealt { transition: opacity 300ms ease-out, filter 300ms ease-out; }
+
+.cards-spinner {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--safe-top) + var(--chrome-top) + 74px);
+  margin-left: -11px;
+}
+
+/* --- Motion --------------------------------------------------------------- */
+
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes sheet-in { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@keyframes sheet-out { from { transform: translateY(var(--drag-y, 0px)); } to { transform: translateY(100%); } }
+@keyframes card-in { from { transform: translateY(24px) scale(0.96); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes card-out { from { transform: none; opacity: 1; } to { transform: translateY(16px) scale(0.97); opacity: 0; } }
+@keyframes alert-in { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes alert-out { from { transform: none; opacity: 1; } to { transform: translateY(30px); opacity: 0; } }
+@keyframes menu-in { from { transform: scale(0.85); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes row-in { from { transform: translateY(-6px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes label-swap { from { transform: translateY(-4px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes toast-in { from { transform: translate(-50%, 14px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
+@keyframes toast-out { from { transform: translate(-50%, 0); opacity: 1; } to { transform: translate(-50%, 10px); opacity: 0; } }
+@keyframes shake { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+
+.sheet.is-open    { animation: sheet-in 380ms cubic-bezier(0.2, 0.9, 0.25, 1) both; }
+.sheet.is-closing { animation: sheet-out 260ms var(--ease) both; }
+.sheet.is-open::backdrop    { animation: fade-in 260ms var(--ease) both; }
+.sheet.is-closing::backdrop { animation: fade-out 260ms var(--ease) both; }
+
+@media (min-width: 768px) {
+  .sheet.is-open    { animation: card-in 300ms var(--spring) both; }
+  .sheet.is-closing { animation: card-out 180ms var(--ease) both; }
+}
+
+.sheet.is-grabbed { animation: none; transform: translateY(var(--drag-y, 0px)); }
+.sheet.is-settling { transition: transform 240ms var(--ease); }
+
+.action-sheet.is-open    { animation: alert-in 300ms var(--spring) both; }
+.action-sheet.is-closing { animation: alert-out 180ms var(--ease) both; }
+.action-sheet.is-open::backdrop    { animation: fade-in 240ms var(--ease) both; }
+.action-sheet.is-closing::backdrop { animation: fade-out 200ms var(--ease) both; }
+
+.toast:not([hidden]) { animation: toast-in 320ms var(--spring) both; }
+.toast.is-leaving { animation: toast-out 200ms var(--ease) both; }
+.banner:not([hidden]) { animation: fade-in 300ms var(--ease) both; }
+.grouped.is-invalid { animation: shake 300ms var(--ease) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after, ::backdrop {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+.is-locked { overflow: hidden !important; }

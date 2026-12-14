@@ -12,10 +12,10 @@
   <title>VocabSync</title>
   <meta name="description" content="A minimal vocabulary notebook synced through Google Sheets.">
 
-  <!-- Theme follows the device setting; no in-app toggle by design. -->
   <meta name="color-scheme" content="light dark">
+  <!-- Kept in step with the Background setting by js/theme.js. -->
   <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#202020" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 
   <!-- iOS standalone web app -->
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -27,316 +27,328 @@
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./icons/icon-180.png">
 
-  <link rel="stylesheet" href="./css/theme.css">
-  <link rel="stylesheet" href="./css/layout.css">
-  <link rel="stylesheet" href="./css/components.css">
-  <link rel="stylesheet" href="./css/animations.css">
+  <link rel="stylesheet" href="./css/app.css">
 </head>
 <body>
 
-  <header class="app-header">
-    <div class="app-header__inner">
-      <div class="app-header__bar">
-        <h1 class="app-header__title">VocabSync</h1>
+  <!-- The same three screens as the iPhone and iPad apps: the list, the
+       cards and Settings. On a phone the tab bar floats at the bottom; with
+       room to spare (iPad, a wide window) it floats at the top and the list
+       and the chosen word sit side by side. -->
+  <div class="app" id="app">
 
-        <div class="app-header__tools">
-          <button class="header-action" id="settings-button" type="button" aria-label="Connection settings">
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
-              <circle cx="16" cy="7" r="2.4" />
-              <circle cx="8" cy="17" r="2.4" />
-            </svg>
-          </button>
-        </div>
-      </div>
+    <!-- List ---------------------------------------------------------------->
+    <section class="screen" id="screen-list" data-screen="list">
+      <div class="split">
+        <div class="split__primary scroller" id="list-scroller">
+          <div class="navbar" id="list-navbar">
+            <div class="navbar__leading"></div>
+            <p class="navbar__title" aria-hidden="true">VocabSync</p>
+            <div class="navbar__trailing">
+              <!-- With room to spare there is no List tab to hold down. -->
+              <button class="bar-button wide-only" id="add-button" type="button" aria-label="Add a word" title="Add a word (⌘N)">
+                <span class="icon" data-icon="plus"></span>
+              </button>
+              <button class="bar-button bar-button--text" id="sync-button" type="button" hidden>
+                <span class="icon sync-icon" data-icon="sync"></span>
+                <span id="sync-label">0 waiting</span>
+              </button>
+            </div>
+          </div>
 
-      <!-- Every live word, or the ones put aside. The pill
-           behind the selected tab slides between them. -->
-      <div class="filter" id="filter" role="tablist" aria-label="Show">
-        <span class="filter__indicator" aria-hidden="true"></span>
-        <button class="filter__tab" type="button" role="tab" data-filter="all">All</button>
-        <button class="filter__tab filter__tab--archived" type="button" role="tab" data-filter="archived">Archived</button>
-      </div>
-    </div>
-  </header>
+          <h1 class="large-title">VocabSync</h1>
 
-  <main class="app-main">
-    <ul class="word-list" id="word-list" aria-label="Saved words"></ul>
+          <!-- All / Archived sits at the top of the list and scrolls with it. -->
+          <div class="segmented list-filter" id="filter" role="tablist" aria-label="Show">
+            <span class="segmented__pill" aria-hidden="true"></span>
+            <button class="segmented__option" type="button" role="tab" data-value="all">All</button>
+            <button class="segmented__option" type="button" role="tab" data-value="archived">Archived</button>
+          </div>
 
-    <!-- The same words one screen at a time, shuffled; see js/cards.js. -->
-    <div class="cards" id="cards" aria-label="Cards, shuffled" hidden></div>
+          <ul class="word-list" id="word-list" aria-label="Saved words"></ul>
 
-    <!-- Quiz home: what is waiting, and the way in. -->
-    <section class="quiz-home" id="quiz-home" hidden>
-      <p class="quiz-home__label">Ready now</p>
-      <p class="quiz-home__count" id="quiz-ready">0</p>
-      <p class="quiz-home__meta">
-        <span class="quiz-home__unknown" id="quiz-unknown"></span>
-        <span class="quiz-home__new" id="quiz-new"></span>
-      </p>
-
-      <button class="button quiz-home__start" id="quiz-start" type="button">Start quiz</button>
-
-      <div class="quiz-home__progress" id="quiz-progress">
-        <p class="quiz-home__caption">Progress</p>
-        <div class="bar" id="quiz-bar">
-          <span class="bar__part bar__part--new" id="bar-new"></span>
-          <span class="bar__part bar__part--learning" id="bar-learning"></span>
-          <span class="bar__part bar__part--solid" id="bar-solid"></span>
-        </div>
-        <p class="quiz-home__legend">
-          <span class="quiz-home__key quiz-home__key--new" id="legend-new"></span>
-          <span class="quiz-home__key quiz-home__key--learning" id="legend-learning"></span>
-          <span class="quiz-home__key quiz-home__key--solid" id="legend-solid"></span>
-        </p>
-      </div>
-
-      <p class="quiz-home__empty" id="quiz-empty" hidden>Add a word to quiz yourself on it.</p>
-    </section>
-
-    <p class="empty" id="empty-state" hidden>
-      <span class="empty__title" id="empty-title">No words yet</span>
-      <span class="empty__hint" id="empty-hint">Tap + to add your first one.</span>
-    </p>
-  </main>
-
-  <!-- The quiz itself, over everything: no header, no tab bar, one card. -->
-  <section class="quiz" id="quiz" hidden>
-    <div class="quiz__bar">
-      <button class="quiz__end" id="quiz-end" type="button">End</button>
-      <span class="quiz__count" id="quiz-answered">0 answered</span>
-    </div>
-
-    <div class="quiz__stage" id="quiz-stage"></div>
-
-    <div class="quiz__foot" id="quiz-foot">
-      <p class="quiz__hint" id="quiz-flip-hint">Tap the card to see the answer</p>
-
-      <div class="quiz__actions" id="quiz-actions">
-        <button class="grade grade--missed" id="grade-missed" type="button">
-          <span class="grade__label">Missed</span>
-          <span class="grade__hint" id="grade-missed-hint"></span>
-        </button>
-        <button class="grade grade--got" id="grade-got" type="button">
-          <span class="grade__label">Got it</span>
-          <span class="grade__hint" id="grade-got-hint"></span>
-        </button>
-      </div>
-    </div>
-  </section>
-
-  <button class="fab" id="add-button" type="button" aria-label="Add a word">
-    <svg class="fab__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path d="M12 5v14M5 12h14" />
-    </svg>
-  </button>
-
-  <nav class="tabbar" id="tabbar" aria-label="Sections">
-    <button class="tabbar__tab is-active" id="tab-list" type="button" data-tab="list" aria-pressed="true">
-      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-        <path d="M4 7h16M4 12h16M4 17h10" />
-      </svg>
-      <span id="tab-list-label">A–Z</span>
-    </button>
-    <button class="tabbar__tab" id="tab-cards" type="button" data-tab="cards" aria-pressed="false">
-      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-        <rect x="5" y="4" width="14" height="16" rx="3" />
-        <path d="M9 10h6M9 14h4" />
-      </svg>
-      <span>Cards</span>
-    </button>
-    <button class="tabbar__tab" id="tab-quiz" type="button" data-tab="quiz" aria-pressed="false">
-      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-        <path d="M8.6 8.4a3.5 3.5 0 1 1 4.6 3.3c-1 .4-1.6 1.2-1.6 2.3v.6M12 18.6h.01" />
-      </svg>
-      <span>Quiz</span>
-    </button>
-  </nav>
-
-  <!-- Detail view: every field of a single word. -->
-  <dialog class="sheet sheet--tall" id="detail-dialog" aria-labelledby="detail-word">
-    <div class="sheet__grip" aria-hidden="true"><span class="sheet__handle"></span></div>
-
-    <div class="sheet__body">
-      <!-- margin-block:auto on this wrapper centres short entries without the
-           overflow clipping that justify-content:center would cause. -->
-      <div class="detail__content">
-        <div class="detail__tags">
-          <p class="detail__pos" id="detail-pos"></p>
-          <!-- Puts the word aside, or brings it back. -->
-          <button class="detail__archive" id="detail-archive" type="button" aria-pressed="false">
-            <span id="detail-archive-text"></span>
-          </button>
-        </div>
-
-        <div class="detail__headline">
-          <h2 class="detail__word" id="detail-word"></h2>
-          <div class="wordlinks">
-            <a class="youglish" id="detail-youglish" target="_blank" rel="noopener noreferrer">
-              <span class="youglish__label">youglish</span>
-              <svg class="youglish__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M9 6l6 6-6 6" />
-              </svg>
-            </a>
-            <a class="youglish" id="detail-duckduckgo" target="_blank" rel="noopener noreferrer">
-              <span class="youglish__label">duckduckgo</span>
-              <svg class="youglish__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M9 6l6 6-6 6" />
-              </svg>
-            </a>
+          <div class="unavailable" id="list-empty" hidden>
+            <span class="icon unavailable__icon" id="list-empty-icon"></span>
+            <p class="unavailable__title" id="list-empty-title">No words yet</p>
+            <p class="unavailable__text" id="list-empty-text">Hold the List tab to add one.</p>
+            <button class="pill-button pill-button--prominent" id="list-empty-add" type="button">
+              <span class="icon" data-icon="plus"></span>Add a word
+            </button>
           </div>
         </div>
 
-        <section class="detail__block" id="detail-definition-block">
-          <h3 class="detail__heading">Definition</h3>
-          <p class="detail__text" id="detail-definition"></p>
-        </section>
-
-        <section class="detail__block" id="detail-note-block">
-          <h3 class="detail__heading">Note</h3>
-          <p class="detail__text" id="detail-note"></p>
-        </section>
+        <!-- The chosen word, beside the list. Only shown with room to spare. -->
+        <div class="split__secondary" id="detail-pane">
+          <div class="unavailable" id="detail-placeholder">
+            <span class="icon unavailable__icon" data-icon="book"></span>
+            <p class="unavailable__title">Choose a word</p>
+            <p class="unavailable__text">Its definition and note show here.</p>
+          </div>
+          <div class="detail-pane" id="detail-pane-content" hidden>
+            <div class="toolbar" id="detail-pane-bar"></div>
+            <div class="detail-pane__body scroller" id="detail-pane-body"></div>
+          </div>
+        </div>
       </div>
-    </div>
+    </section>
 
-    <div class="sheet__actions">
-      <button class="button button--ghost" id="detail-delete" type="button">Delete</button>
-      <button class="button" id="detail-edit" type="button">Edit</button>
+    <!-- Cards --------------------------------------------------------------->
+    <section class="screen" id="screen-cards" data-screen="cards" hidden>
+      <div class="navbar navbar--fixed-title" id="cards-navbar">
+        <div class="navbar__leading">
+          <span class="cards-corner-count wide-only" id="cards-count-corner"></span>
+        </div>
+        <div class="navbar__title">
+          <span class="navbar__title-text">Cards</span>
+          <span class="navbar__subtitle" id="cards-count"></span>
+        </div>
+        <div class="navbar__trailing">
+          <button class="bar-button wide-only" id="shuffle-button" type="button" aria-label="Deal a new deck" title="Deal a new deck (⇧⌘R)">
+            <span class="icon" data-icon="shuffle"></span>
+          </button>
+        </div>
+      </div>
+
+      <!-- The same words one card at a time, shuffled; see js/cards.js. -->
+      <div class="cards" id="cards" aria-label="Cards, shuffled" tabindex="-1"></div>
+      <span class="spinner cards-spinner" id="cards-spinner" hidden aria-hidden="true"></span>
+
+      <div class="unavailable" id="cards-empty" hidden>
+        <span class="icon unavailable__icon" data-icon="cards"></span>
+        <p class="unavailable__title">No cards yet</p>
+        <p class="unavailable__text">Words you add show up here, shuffled.</p>
+      </div>
+    </section>
+
+    <!-- Settings ------------------------------------------------------------>
+    <section class="screen screen--grouped" id="screen-settings" data-screen="settings" hidden>
+      <div class="scroller" id="settings-scroller">
+        <div class="navbar">
+          <div class="navbar__leading"></div>
+          <p class="navbar__title" aria-hidden="true">Settings</p>
+          <div class="navbar__trailing">
+            <span class="spinner" id="settings-spinner" hidden aria-hidden="true"></span>
+            <button class="bar-button bar-button--prominent" id="settings-save" type="submit" form="settings-form" aria-label="Save">
+              <span class="icon" data-icon="checkmark"></span>
+            </button>
+          </div>
+        </div>
+
+        <h1 class="large-title">Settings</h1>
+
+        <form class="grouped readable" id="settings-form" novalidate>
+          <section class="group">
+            <h2 class="group__header">Background</h2>
+            <div class="group__body">
+              <div class="group__row">
+                <div class="segmented segmented--fill" id="theme-picker" role="radiogroup" aria-label="Background">
+                  <span class="segmented__pill" aria-hidden="true"></span>
+                  <button class="segmented__option" type="button" role="radio" data-value="standard">Default</button>
+                  <button class="segmented__option" type="button" role="radio" data-value="dim">Dim</button>
+                </div>
+              </div>
+            </div>
+            <p class="group__footer">Dim uses soft greys in dark mode instead of black.</p>
+          </section>
+
+          <section class="group">
+            <h2 class="group__header" id="settings-url-label">Web App URL</h2>
+            <div class="group__body">
+              <div class="group__row">
+                <textarea class="field field--url" id="settings-url" rows="1" aria-labelledby="settings-url-label"
+                          placeholder="https://script.google.com/macros/s/…/exec"
+                          autocomplete="off" autocapitalize="none" spellcheck="false"></textarea>
+              </div>
+            </div>
+          </section>
+
+          <section class="group">
+            <h2 class="group__header" id="settings-pass-label">Passphrase</h2>
+            <div class="group__body">
+              <div class="group__row">
+                <input class="field" id="settings-passphrase" type="password" placeholder="Passphrase"
+                       aria-labelledby="settings-pass-label" autocomplete="current-password"
+                       autocapitalize="none" spellcheck="false">
+              </div>
+            </div>
+            <p class="group__footer group__footer--error" id="settings-error" hidden></p>
+          </section>
+
+          <section class="group">
+            <h2 class="group__header">Status</h2>
+            <div class="group__body">
+              <div class="group__row group__row--labeled"><span>Words</span><span class="group__value" id="status-words">0</span></div>
+              <div class="group__row group__row--labeled"><span>Waiting to sync</span><span class="group__value" id="status-pending">0</span></div>
+              <div class="group__row group__row--labeled"><span>Apps Script</span><span class="group__value" id="status-backend">—</span></div>
+              <div class="group__row status-warning" id="status-stale" hidden>
+                <span class="icon" data-icon="warning"></span>
+                <span id="status-stale-text"></span>
+              </div>
+            </div>
+          </section>
+        </form>
+      </div>
+    </section>
+
+    <nav class="tabbar" id="tabbar" aria-label="Sections">
+      <span class="tabbar__pill" aria-hidden="true"></span>
+      <button class="tabbar__tab" id="tab-list" type="button" data-tab="list">
+        <span class="tabbar__badge" id="tab-list-badge">NEW</span>
+        <span class="tabbar__title" id="tab-list-title">Newest</span>
+      </button>
+      <button class="tabbar__tab" id="tab-cards" type="button" data-tab="cards" aria-label="Cards">
+        <span class="tabbar__badge">CARD</span>
+        <span class="tabbar__title">Cards</span>
+      </button>
+      <button class="tabbar__tab" id="tab-settings" type="button" data-tab="settings" aria-label="Settings">
+        <span class="tabbar__badge">CFG</span>
+        <span class="tabbar__title">Settings</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- First run: in front of everything until there is a connection. ------->
+  <div class="cover screen--grouped" id="setup-cover" role="dialog" aria-modal="true" aria-labelledby="setup-heading" hidden>
+    <div class="scroller">
+      <div class="navbar">
+        <div class="navbar__leading"></div>
+        <p class="navbar__title" aria-hidden="true">VocabSync</p>
+        <div class="navbar__trailing">
+          <span class="spinner" id="setup-spinner" hidden aria-hidden="true"></span>
+          <button class="bar-button bar-button--prominent" id="setup-connect" type="submit" form="setup-form" aria-label="Connect">
+            <span class="icon" data-icon="checkmark"></span>
+          </button>
+        </div>
+      </div>
+
+      <h1 class="large-title">VocabSync</h1>
+
+      <form class="grouped readable" id="setup-form" novalidate>
+        <div class="setup-intro">
+          <span class="icon setup-intro__icon" data-icon="book"></span>
+          <h2 class="setup-intro__title" id="setup-heading">Connect your sheet</h2>
+          <p class="setup-intro__text">Paste the Apps Script Web App URL and the passphrase set in Code.gs. Both stay on this device.</p>
+        </div>
+
+        <section class="group">
+          <h2 class="group__header" id="setup-url-label">Web App URL</h2>
+          <div class="group__body">
+            <div class="group__row">
+              <textarea class="field field--url" id="setup-url" rows="1" aria-labelledby="setup-url-label"
+                        placeholder="https://script.google.com/macros/s/…/exec"
+                        autocomplete="off" autocapitalize="none" spellcheck="false"></textarea>
+            </div>
+          </div>
+        </section>
+
+        <section class="group">
+          <h2 class="group__header" id="setup-pass-label">Passphrase</h2>
+          <div class="group__body">
+            <div class="group__row">
+              <input class="field" id="setup-passphrase" type="password" placeholder="Passphrase"
+                     aria-labelledby="setup-pass-label" autocomplete="current-password"
+                     autocapitalize="none" spellcheck="false">
+            </div>
+          </div>
+          <p class="group__footer group__footer--error" id="setup-error" hidden></p>
+        </section>
+      </form>
     </div>
+  </div>
+
+  <!-- One word, on a sheet that comes up to half height. -------------------->
+  <dialog class="sheet sheet--medium" id="detail-dialog" aria-label="Word">
+    <div class="sheet__grip" aria-hidden="true"><span class="sheet__handle"></span></div>
+    <div class="sheet__head toolbar" id="detail-sheet-bar"></div>
+    <div class="sheet__body" id="detail-sheet-body"></div>
   </dialog>
 
-  <!-- Add / edit form. Field order is fixed: word, part of speech, definition, note. -->
-  <dialog class="sheet" id="form-dialog" aria-labelledby="form-title">
-    <div class="sheet__grip" aria-hidden="true"><span class="sheet__handle"></span></div>
-
-    <!-- Outside the scroller, so the title and the grip stay put and a
-         downward swipe is always within reach. -->
-    <div class="sheet__head sheet__head--plain">
-      <h2 class="sheet__title" id="form-title">New word</h2>
-    </div>
-
-    <form class="sheet__body form" id="word-form" novalidate>
-      <label class="field">
-        <span class="field__label">Word</span>
-        <input class="field__input" id="field-word" name="word" type="text" required
-               autocomplete="off" autocapitalize="none" spellcheck="false">
-      </label>
-
-      <!-- A button, not a <select>: the native control opens the iOS wheel
-           picker, which cannot be styled to match the rest of the app. -->
-      <div class="field">
-        <span class="field__label" id="pos-label">Part of speech</span>
-        <button class="field__input field__trigger" id="field-pos" type="button"
-                aria-labelledby="pos-label" aria-haspopup="listbox">
-          <span class="field__value" id="field-pos-value"></span>
-          <svg class="field__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <path d="M6 9l6 6 6-6" />
-          </svg>
+  <!-- Add / edit. Field order is fixed: word, part of speech, definition,
+       note, colour. -->
+  <dialog class="sheet sheet--large screen--grouped" id="form-dialog" aria-labelledby="form-title">
+    <div class="sheet__head navbar navbar--sheet">
+      <div class="navbar__leading">
+        <button class="bar-button" id="form-cancel" type="button" aria-label="Cancel">
+          <span class="icon" data-icon="xmark"></span>
         </button>
       </div>
-
-      <label class="field">
-        <span class="field__label">Definition</span>
-        <textarea class="field__input field__textarea" id="field-definition" name="definition" rows="3"></textarea>
-      </label>
-
-      <label class="field">
-        <span class="field__label">Note</span>
-        <textarea class="field__input field__textarea" id="field-note" name="note" rows="3"></textarea>
-      </label>
-
-      <div class="field">
-        <span class="field__label" id="color-label">Colour</span>
-        <div class="swatches" id="field-color" role="radiogroup" aria-labelledby="color-label"></div>
+      <h2 class="navbar__title" id="form-title">New word</h2>
+      <div class="navbar__trailing">
+        <button class="bar-button bar-button--prominent" id="form-submit" type="submit" form="word-form" aria-label="Save">
+          <span class="icon" data-icon="checkmark"></span>
+        </button>
       </div>
+    </div>
 
-      <p class="form__error" id="form-error" hidden></p>
+    <form class="sheet__body grouped" id="word-form" novalidate>
+      <section class="group">
+        <h2 class="group__header" id="word-label">Word</h2>
+        <div class="group__body">
+          <div class="group__row">
+            <input class="field field--word" id="field-word" type="text" placeholder="Word"
+                   aria-labelledby="word-label" autocomplete="off" autocapitalize="none" spellcheck="false">
+          </div>
+          <div class="group__row group__row--labeled">
+            <span id="pos-label">Part of speech</span>
+            <button class="menu-button" id="field-pos" type="button" aria-labelledby="pos-label field-pos-value"
+                    aria-haspopup="listbox" aria-expanded="false">
+              <span id="field-pos-value">Verb</span>
+              <span class="icon" data-icon="updown"></span>
+            </button>
+          </div>
+        </div>
+      </section>
 
-      <div class="sheet__actions">
-        <button class="button button--ghost" id="form-cancel" type="button">Cancel</button>
-        <button class="button" id="form-submit" type="submit">Save</button>
-      </div>
+      <section class="group">
+        <h2 class="group__header" id="definition-label">Definition</h2>
+        <div class="group__body">
+          <div class="group__row">
+            <textarea class="field field--long" id="field-definition" rows="3" placeholder="Definition"
+                      aria-labelledby="definition-label"></textarea>
+          </div>
+        </div>
+      </section>
+
+      <section class="group">
+        <h2 class="group__header" id="note-label">Note</h2>
+        <div class="group__body">
+          <div class="group__row">
+            <textarea class="field field--long" id="field-note" rows="3" placeholder="Note"
+                      aria-labelledby="note-label"></textarea>
+          </div>
+        </div>
+      </section>
+
+      <section class="group">
+        <h2 class="group__header" id="color-label">Colour</h2>
+        <div class="group__body">
+          <div class="group__row">
+            <div class="swatches" id="field-color" role="radiogroup" aria-labelledby="color-label"></div>
+          </div>
+        </div>
+        <p class="group__footer group__footer--error" id="form-error" hidden></p>
+      </section>
     </form>
+
+    <!-- The part-of-speech menu, as a popup beside its button. -->
+    <ul class="menu" id="pos-menu" role="listbox" aria-labelledby="pos-label" hidden></ul>
   </dialog>
 
-  <!-- Shared option picker: part of speech and sort order both use it. -->
-  <dialog class="sheet sheet--picker" id="picker-dialog" aria-labelledby="picker-title">
-    <div class="sheet__grip" aria-hidden="true"><span class="sheet__handle"></span></div>
-
-    <div class="sheet__head">
-      <h2 class="sheet__title" id="picker-title"></h2>
-      <button class="icon-button" type="button" data-close aria-label="Close">
-        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <path d="M6 6l12 12M18 6L6 18" />
-        </svg>
-      </button>
-    </div>
-
-    <div class="sheet__body">
-      <ul class="options" id="picker-options" role="listbox" aria-labelledby="picker-title"></ul>
-    </div>
-  </dialog>
-
-  <dialog class="alert" id="confirm-dialog" aria-labelledby="confirm-title">
-    <div class="alert__body">
-      <h2 class="alert__title" id="confirm-title"></h2>
-      <p class="alert__text" id="confirm-text"></p>
-    </div>
-    <div class="alert__actions">
-      <button class="button button--ghost" id="confirm-cancel" type="button">Cancel</button>
-      <button class="button button--danger" id="confirm-accept" type="button">Delete</button>
-    </div>
-  </dialog>
-
-  <!-- First-run setup: endpoint + passphrase are stored on the device, never in the repo. -->
-  <dialog class="sheet" id="setup-dialog" aria-labelledby="setup-title">
-    <div class="sheet__grip" id="setup-grip" aria-hidden="true" hidden><span class="sheet__handle"></span></div>
-
-    <div class="sheet__dismiss" id="setup-dismiss" hidden>
-      <button class="icon-button" type="button" data-close aria-label="Close">
-        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <path d="M6 6l12 12M18 6L6 18" />
-        </svg>
-      </button>
-    </div>
-
-    <form class="sheet__body form" id="setup-form" novalidate>
-      <h2 class="sheet__title" id="setup-title">Connect</h2>
-      <p class="sheet__lead">
-        Paste the Web App URL from your Apps Script deployment and the passphrase you set in
-        <code>Code.gs</code>. Both are stored on this device only, so every device needs this once.
-      </p>
-
-      <!-- Which deployment this device is talking to, and whether its code is
-           current. Two devices on different deployments is the usual reason
-           one of them shows old behaviour after an update. -->
-      <p class="setup__status" id="setup-status" hidden></p>
-
-      <label class="field">
-        <span class="field__label">Web App URL</span>
-        <input class="field__input" id="field-url" name="url" type="url"
-               placeholder="https://script.google.com/macros/s/.../exec"
-               autocomplete="off" autocapitalize="none" spellcheck="false" required>
-      </label>
-
-      <label class="field">
-        <span class="field__label">Passphrase</span>
-        <input class="field__input" id="field-passphrase" name="passphrase" type="password"
-               autocomplete="off" autocapitalize="none" spellcheck="false" required>
-      </label>
-
-      <p class="form__error" id="setup-error" hidden></p>
-
-      <div class="sheet__actions">
-        <button class="button button--danger" id="setup-disconnect" type="button" hidden>Disconnect</button>
-        <button class="button" id="setup-submit" type="submit">Connect</button>
+  <!-- Archive / delete confirmation, as an action sheet. -->
+  <dialog class="action-sheet" id="confirm-dialog" aria-labelledby="confirm-title">
+    <div class="action-sheet__group">
+      <div class="action-sheet__header">
+        <p class="action-sheet__title" id="confirm-title"></p>
+        <p class="action-sheet__message" id="confirm-text"></p>
       </div>
-    </form>
+      <button class="action-sheet__button" id="confirm-accept" type="button"></button>
+    </div>
+    <button class="action-sheet__button action-sheet__cancel" id="confirm-cancel" type="button">Cancel</button>
   </dialog>
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <div class="banner banner--hint" id="install-hint" hidden>
+  <div class="banner" id="install-hint" hidden>
     <span class="banner__text">Add to Home Screen: tap Share, then “Add to Home Screen”.</span>
     <button class="banner__action" id="install-dismiss" type="button">Got it</button>
   </div>

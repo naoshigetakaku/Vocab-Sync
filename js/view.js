@@ -1,32 +1,24 @@
 /**
  * view.js — what the screen is showing.
  *
- * Two independent choices:
- *   - which words the list shows, All or Archived — remembered across
- *     launches;
- *   - which tab is up, List, Cards or Quiz — not remembered, so the app
- *     always opens on the list.
+ *   - which words the list shows, All or Archived;
+ *   - which tab is up: the list, the cards or Settings.
  *
- * There used to be a third: which folder was open. Folders are gone. The
- * sheet still carries the column, untouched, so a word remembers where it
- * came from even though nothing here asks.
+ * Both are remembered across launches, as the native apps remember theirs.
  */
 
 import { FILTERS, FILTER_ARCHIVED, STORAGE_KEYS } from './config.js';
 import { readJson, writeJson } from './storage.js';
-import { getLiveWords, getArchivedWords } from './store.js';
+
+export const TABS = ['list', 'cards', 'settings'];
 
 const listeners = new Set();
 
-function isFilter(value) {
-  return FILTERS.some((entry) => entry.value === value);
-}
-
 let filter = readJson(STORAGE_KEYS.filter, 'all');
-if (!isFilter(filter)) filter = 'all';
+if (!FILTERS.some((entry) => entry.value === filter)) filter = 'all';
 
-/** 'list', 'cards' or 'quiz'. */
-let tab = 'list';
+let tab = readJson(STORAGE_KEYS.tab, 'list');
+if (!TABS.includes(tab)) tab = 'list';
 
 export function subscribeView(listener) {
   listeners.add(listener);
@@ -37,48 +29,41 @@ function emit() {
   listeners.forEach((listener) => listener());
 }
 
-/**
- * Every live word: the ones on the list under All, and the only ones the
- * quiz ever asks about. Archived words are still in the sheet; they are
- * simply not in circulation.
- */
-export function wordsInScope() {
-  return getLiveWords();
-}
-
-/** Everything put aside, for the Archived tab. */
-export function archivedInScope() {
-  return getArchivedWords();
-}
-
-/* --- All / Archived ------------------------------------------------------ */
-
 /** 'all' or 'archived'. */
 export function getFilter() {
   return filter;
 }
 
 export function setFilter(next) {
-  if (!isFilter(next) || next === filter) return;
+  if (!FILTERS.some((entry) => entry.value === next) || next === filter) return;
   filter = next;
   writeJson(STORAGE_KEYS.filter, filter);
   emit();
 }
 
-/** True while the list is showing archived words rather than live ones. */
 export function isArchivedFilter() {
   return filter === FILTER_ARCHIVED;
 }
 
-/* --- List / Cards / Quiz -------------------------------------------------- */
-
-/** Which of the three tabs is up. */
+/** 'list', 'cards' or 'settings'. */
 export function getTab() {
   return tab;
 }
 
 export function setTab(next) {
-  if (next === tab) return;
+  if (!TABS.includes(next) || next === tab) return;
   tab = next;
+  writeJson(STORAGE_KEYS.tab, tab);
   emit();
+}
+
+/** The iPad layout: the native app's regular size class. */
+const wideQuery = window.matchMedia('(min-width: 768px)');
+
+export function isWide() {
+  return wideQuery.matches;
+}
+
+export function onWideChange(listener) {
+  wideQuery.addEventListener('change', () => listener(wideQuery.matches));
 }

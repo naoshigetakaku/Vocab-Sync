@@ -1,9 +1,6 @@
 /**
- * confirm.js — centred confirmation popup.
- *
- * Replaces the older two-tap "arm the button" pattern: a destructive action
- * deserves a deliberate choice, not a button that quietly changes meaning.
- * Tapping outside cancels.
+ * confirm.js — the one confirmation, as an action sheet: a title, a line of
+ * explanation, the action, and Cancel apart from it.
  */
 
 import { openDialog, closeDialog } from './dialog.js';
@@ -37,35 +34,32 @@ export function initConfirm() {
   });
 }
 
-/**
- * @param {{title: string, text?: string, accept?: string,
- *          tone?: 'danger'|'normal'}} config
- * @returns {Promise<boolean>}
- */
+/** @returns {Promise<boolean>} true if the action was chosen. */
 export function askConfirm(config) {
   return new Promise((settle) => {
+    if (pending) pending(false);
     titleElement.textContent = config.title;
     textElement.textContent = config.text || '';
-    textElement.hidden = !config.text;
-    acceptButton.textContent = config.accept || 'Confirm';
-    // Red is for the actions that lose something. Archiving does not.
-    acceptButton.classList.toggle('button--danger', config.tone !== 'normal');
-
+    acceptButton.textContent = config.accept;
+    acceptButton.classList.toggle('is-destructive', Boolean(config.destructive));
     pending = settle;
     openDialog(dialog);
   });
 }
 
-/**
- * The one warning archiving shows, worded the same wherever it is asked from.
- * Restoring never asks: it only undoes this.
- */
 export function confirmArchive(word) {
   return askConfirm({
-    title: 'Archive \u201c' + word.word + '\u201d?',
-    text: 'It leaves the list, the cards and the quiz, and waits under '
-      + 'Archived. Restoring puts it back where it came from.',
+    title: 'Archive “' + word.word + '”?',
+    text: 'It leaves the list and the cards. Swipe it right in Archived to bring it back.',
     accept: 'Archive',
-    tone: 'normal',
+  });
+}
+
+export function confirmDelete(word) {
+  return askConfirm({
+    title: 'Delete “' + word.word + '”?',
+    text: 'It is removed from the spreadsheet too. This cannot be undone.',
+    accept: 'Delete',
+    destructive: true,
   });
 }

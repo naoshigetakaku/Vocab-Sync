@@ -3,15 +3,26 @@
 A minimal vocabulary notebook. Words live in a Google Spreadsheet, so the same
 list appears on every device. No server of your own, no build step, no fees.
 
-The home screen is every word you have, by itself; tap one for its part of
-speech, definition and note. Swipe a word **left** to archive it and **right**
-to bring it back; the **All / Archived** tabs show the words in circulation or
-the ones put aside.
+The web app is laid out and behaves like the native iPhone and iPad apps —
+everything but their Liquid Glass. Three tabs float along the bottom (along
+the top on an iPad-wide window): **List**, **Cards** and **Settings**.
 
-Along the bottom: **List**, **Cards** — the same words one screen at a time,
-shuffled, a tap turning each card over — and **Quiz**, which asks about them
-on a spacing that widens each time you get one right. Every word carries a
-YouGlish and a DuckDuckGo link, for how it is said and for everything else.
+**List** is every word you have, by itself; tap one for its part of speech,
+definition and note. The tab is labelled with the order in force (NEW / OLD);
+choosing it again flips the order, and holding it down adds a word. Swipe a
+word **left** to archive it and **right** (under Archived) to bring it back;
+the **All / Archived** control shows the words in circulation or the ones put
+aside. With room to spare the chosen word shows beside the list, and **+** (or
+⌘N) adds one.
+
+**Cards** is the same words one card at a time, shuffled, a tap turning each
+card over. Choosing Cards again goes back to the first card, or from the first
+card deals a new deck.
+
+**Settings** holds the Background choice — Default, or Dim for soft greys in
+dark mode — the Web App URL and passphrase, and the connection's status.
+
+Every word carries a YouGlish link, for how it is said.
 
 There are no folders. There were, and the column is still in the sheet with
 every word's old folder in it — nothing in the app writes to it, and an edit
@@ -83,12 +94,10 @@ full screen with no browser chrome, and gets its own icon.
 Deleting the icon deletes the local cache with it. Nothing is lost — the words
 are in the spreadsheet — but the app has to be connected again.
 
-The installed app always keeps the fixed, phone-shaped layout. In a browser
-window 700px or wider (iPad or Mac) the layout spreads out instead: the word
-list becomes two columns, and three once there is room, and the cards grow.
-Never four — past three the cells are narrower than the longest expressions in
-them. The switch is the `display-mode: browser` media query in
-`css/layout.css`.
+From 768px wide (an iPad, or a Mac window) the layout is the iPad app's: the
+list and the chosen word side by side, the tab bar at the top, and the add and
+edit sheets centred. The switch is the `min-width: 768px` media query in
+`css/app.css`.
 
 ## What is in the sheet
 
@@ -135,16 +144,15 @@ back with its default — no colour, no label, nothing asked yet. It also clears
 the `known` status a previous version wrote, which no longer means anything.
 
 **Archiving.** `archived` is a column of its own rather than a value of
-`status`, so a word can be archived without losing the quiz label that governs
-how often it is asked. Archiving never touches `folder`: restoring a word just
-clears the flag and it reappears where it always was, with its schedule
-intact. `archivedFrom` records that folder anyway, for the one case the folder
+`status`. Archiving never touches `folder`: restoring a word just clears the
+flag and it reappears where it always was. `archivedFrom` records that folder anyway, for the one case the folder
 column cannot cover — the folder being deleted while the word is away.
 
 Swiping left archives, swiping right restores, and only the swipe that would
-change something is offered. Archiving asks first, because it takes a word off
-the list, the cards and the quiz at once; restoring does not, because it only
-undoes that. Archived is grey rather than red throughout: putting a word aside
+change something is offered. Archiving by swipe asks first, because it takes
+a word off the list and the cards at once; restoring does not, because it only
+undoes that. Archive in a word's own view does not ask — it was chosen there,
+on purpose. Archived is grey rather than red throughout: putting a word aside
 is housekeeping, not a verdict on it.
 
 None of this waits on the sheet. The change is applied locally and committed
@@ -152,7 +160,8 @@ before it is sent, so the row has already gone by the time the request leaves
 — and the next word can be swiped straight away, with several changes on their
 way at once. A dimmed row is one the sheet has not confirmed yet; the only
 thing still waited on is the confirmation itself, since two of those would be
-two dialogs over each other.
+two dialogs over each other. Adding and editing work the same way: the sheet
+goes down at once and the word is saved behind it.
 
 Changes that overlap are settled by which was made last, not by which is
 answered first. Each request supersedes whatever was outstanding for that
@@ -160,47 +169,14 @@ word, and a reply that has been superseded is dropped: it describes a state
 the app has already moved past. The same token stops a late reply putting back
 a word that has since been deleted.
 
-**The label.** `status` is shown nowhere. It survives as the input to the
-scheduler: missing a word in the quiz labels it, a labelled word comes round at
-0.4× its gap — never more than 10 answers away, and never sooner than the
-learning step — ahead of anything else due, and three right answers in a row
-clear it.
+**The quiz columns.** There is no quiz any more. `status`, `reviews`, `streak`,
+`labelStreak`, `gap`, `ease`, `dueTick` and `lapses` stay in the sheet, and an
+edit carries them through untouched, but nothing in the app reads or writes
+them.
 
-**The quiz.** The intervals follow Anki's, with answers in place of days: the
-clock is the total number of answers ever given (`reviews` summed over every
-word), and each word records the count at which it is due again. A new word
-comes back after 2 answers, graduates to 10 on the next right answer, and from
-there multiplies by its own `ease` — 2.5 to begin with, dropping 0.2 on every
-miss and never below 1.3, so an easy word runs 2, 10, 25, 63, 158, 395. A miss
-is a lapse: it drops the word back onto the 2-answer step, and the next right
-answers walk it out again. Every gap is fuzzed ±5%, so words learnt together do
-not stay bunched. Misses are counted in `lapses`.
-
-Nothing due yet? A word never asked is let in, at most one in every four
-questions while a backlog is waiting. Counting answers rather than days means a
-week away leaves no pile of overdue cards, and a long sitting never runs out.
-Answers are applied locally at once and sent to the sheet five at a time
-through `updateMany`, so no card ever waits on the network — and nothing is
-lost if the app is closed mid-session.
-
-**The keyboard.** On the cards and in the quiz, Enter or Space turns whichever
-card is on screen and turns it back, without having to Tab to it first — with
-one card to a screen there is never any doubt about which one is meant. On the
-cards, up and down move through the deck. In the quiz, S or Enter starts a
-session and E ends one; once a card is turned, the left and right arrows
-answer it — left for Missed, right for Got it, matching where the two buttons
-sit. Before the turn the arrows do nothing, for the same reason the buttons
-are not there yet.
-
-Ending a session goes straight back to the quiz home. The result — how many
-answers, what share of them right, how many to see again — arrives as a toast
-on the way out, rather than as a screen with a button to leave it, which was
-one more tap that said nothing the counter in the corner had not already
-said.
-
-The progress bar's three stages are one red deepening left to right: barely
-met, working on it, known. Each figure under it carries its own stop and a dot
-of it, so the bar can be read without counting along from the left.
+**The keyboard.** On the cards, Space or Enter turns the card on screen and
+turns it back, and the arrow keys move through the deck. ⇧⌘R deals a new deck
+and ⌘N adds a word in the wide layout.
 
 The colour changes the word's own type only — never the definition, the note,
 or the part-of-speech badge — and the stored value is the key rather than a hex
@@ -246,10 +222,7 @@ all. Filling it in trades that for one less field during setup.
 | Path | Purpose |
 |---|---|
 | `index.html` | Markup. No inline styles or scripts. |
-| `css/theme.css` | Tokens, light/dark palette, base resets. |
-| `css/layout.css` | App shell, header, word list. |
-| `css/components.css` | Dialogs, forms, buttons, banners. |
-| `css/animations.css` | All motion, plus the reduced-motion escape hatch. |
+| `css/app.css` | Every style: tokens, light / dark / Dim, layout, components, motion. |
 | `js/config.js` | Constants. |
 | `js/storage.js` | Guarded localStorage wrapper. |
 | `js/auth.js` | Device-local credentials. |
@@ -257,23 +230,20 @@ all. Filling it in trades that for one less field during setup.
 | `js/store.js` | State, cache, offline outbox. |
 | `js/dialog.js` | Animated open/close for `<dialog>`. |
 | `js/swipe.js` | Swipe a sheet down to dismiss it. |
-| `js/scroll-lock.js` | Freezes the list behind an open dialog. |
-| `js/picker.js` | The app's own option list, replacing `<select>`. |
-| `js/confirm.js` | Centred confirmation popup. |
+| `js/scroll-lock.js` | Freezes the screen behind an open dialog. |
+| `js/confirm.js` | Confirmation action sheet. |
+| `js/icons.js` | The SF Symbol look-alikes, as inline SVG. |
+| `js/theme.js` | Default / Dim background. |
 | `js/toast.js` | Transient messages. |
-| `js/sort.js` | List ordering: New–Old and Old–New, cycled from the tab. |
-| `js/links.js` | The YouGlish and DuckDuckGo pair, shared by three screens. |
-| `js/view.js` | Open folder, All / Archived tab, and which tab bar section. |
+| `js/sort.js` | List ordering: New–Old and Old–New, flipped from the tab. |
+| `js/links.js` | The YouGlish link. |
+| `js/view.js` | All / Archived, the tab on show, and the wide layout. |
 | `js/list.js` | The word list. |
-| `js/folder-menu.js` | The panel under the header: pick, make, rename, delete. |
-| `js/folder-form.js` | Renaming a folder. |
 | `js/cards.js` | Cards, shuffled; tap to turn one over. |
-| `js/quiz.js` | The quiz: what is waiting, and the session. |
-| `js/scheduler.js` | When a word comes back, counted in answers. |
 | `js/swipe-row.js` | Drag a word left to archive it, right to restore it. |
-| `js/detail.js` | Detail dialog. |
-| `js/form.js` | Add / edit form. |
-| `js/setup.js` | First-run connection sheet. |
+| `js/detail.js` | A word's own view: the sheet, or the pane beside the list. |
+| `js/form.js` | Add / edit sheet. |
+| `js/settings.js` | Settings tab and the first-run connection screen. |
 | `js/install-hint.js` | iOS Add-to-Home-Screen nudge. |
 | `js/app.js` | Bootstrap and wiring. |
 | `sw.js` | Offline shell. Bump `CACHE_VERSION` on release. |

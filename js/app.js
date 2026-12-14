@@ -1,356 +1,328 @@
 /**
  * app.js — bootstrap and event wiring.
+ *
+ * The web app is laid out and behaves like the native iPhone and iPad apps:
+ *
+ *   - three tabs, List, Cards and Settings, in a bar that floats at the
+ *     bottom (at the top on iPad). The List tab is labelled with the order in
+ *     force; choosing it again flips the order, and holding it down adds a
+ *     word. Choosing Cards again goes back to the first card, or from the
+ *     first card deals a new deck.
+ *   - with room to spare the list and the chosen word sit side by side and a
+ *     + button adds a word.
+ *   - nothing waits on Apps Script: every change is applied locally first
+ *     and queued if the sheet cannot be reached (see store.js).
  */
 
 import { hasCredentials } from './auth.js';
-import { isRetryable, isBackendStale, getBackendVersion } from './api.js';
-import { subscribe, refresh, reset, getWord, setArchived, isArchived, flush } from './store.js';
-import { FILTERS } from './config.js';
-import { subscribeView, getFilter, setFilter, getTab, setTab } from './view.js';
+import { isRetryable } from './api.js';
 import {
-  initList, render as renderList, highlightNew, animateNextReflow, hideEmpty,
-} from './list.js';
-import { initCards, renderCards, shuffleCards } from './cards.js';
-import { initQuiz, renderQuizHome, isQuizRunning } from './quiz.js';
-import { initDetail, openDetail, syncDetail } from './detail.js';
+  subscribe, refresh, reset, getWord, setArchived, isArchived, flush, pendingCount, isSyncing,
+} from './store.js';
+import { FILTERS } from './config.js';
+import {
+  subscribeView, getFilter, setFilter, getTab, setTab, TABS, isWide, onWideChange,
+} from './view.js';
+import { initList, renderList, setSelected } from './list.js';
+import { initCards, renderCards, enterCards, reselectCards, reshuffle } from './cards.js';
+import { initDetail, showWord, syncDetail, relayoutDetail } from './detail.js';
 import { initForm, openCreateForm, openEditForm } from './form.js';
-import { initSetup, openSetup } from './setup.js';
+import { initSettings, enterSettings, paintStatus, showCover, isCoverShown } from './settings.js';
 import { initInstallHint } from './install-hint.js';
-import { initSort, cycleSort, getSortLabel } from './sort.js';
-import { initPicker } from './picker.js';
+import { initSort, cycleSort, getSortLabel, getSortTab } from './sort.js';
 import { initConfirm, confirmArchive } from './confirm.js';
 import { enableRowSwipe, LEFT } from './swipe-row.js';
+import { hydrateIcons } from './icons.js';
+import { applyTheme } from './theme.js';
 import { toast } from './toast.js';
 
-const addButton = document.getElementById('add-button');
-const settingsButton = document.getElementById('settings-button');
-const sortLabel = document.getElementById('tab-list-label');
-const wordListElement = document.getElementById('word-list');
-const cardsElement = document.getElementById('cards');
-const quizHomeElement = document.getElementById('quiz-home');
-const mainElement = document.querySelector('.app-main');
+const screens = {
+  list: document.getElementById('screen-list'),
+  cards: document.getElementById('screen-cards'),
+  settings: document.getElementById('screen-settings'),
+};
+const tabbar = document.getElementById('tabbar');
+const listTab = document.getElementById('tab-list');
+const listBadge = document.getElementById('tab-list-badge');
+const listTitle = document.getElementById('tab-list-title');
+const listScroller = document.getElementById('list-scroller');
+const wordList = document.getElementById('word-list');
 const filterElement = document.getElementById('filter');
-const tabbarElement = document.getElementById('tabbar');
+const addButton = document.getElementById('add-button');
+const syncButton = document.getElementById('sync-button');
+const syncLabel = document.getElementById('sync-label');
+const shuffleButton = document.getElementById('shuffle-button');
 
-const VIEW_ANIMATION_MS = 420;
+/** Holding the List tab this long adds a word. */
+const HOLD_MS = 350;
 
-let syncing = false;
-let staleWarningShown = false;
-let previousFilter = getFilter();
-let previousTab = getTab();
+let shownTab = null;
+/** When the List tab was last held down: the release must not also flip the order. */
+let heldAt = 0;
 
-/**
- * Saving Code.gs in the editor is not the same as deploying it, and a stale
- * deployment fails quietly: the row is written without the columns it does not
- * know about. Say so rather than letting the user wonder.
- */
-function warnIfBackendStale() {
-  if (staleWarningShown || !isBackendStale()) return;
-  staleWarningShown = true;
-  // Versions belong to a deployment, not to the script, so the likeliest
-  // cause after an update is this device still using an older URL.
-  toast('This device is connected to an older Apps Script (v' + getBackendVersion() + '). See Connection.');
-}
+/* --- Sync ----------------------------------------------------------------- */
 
 /**
- * Pull from the sheet.
- *
- * `quiet` suppresses only the offline-style failures; anything the server
- * actively rejected is always surfaced, because it needs the user to act.
+ * Pull from the sheet. `quiet` keeps offline-style failures to itself;
+ * anything the server actively refused is always said.
  */
 async function sync(quiet) {
-  if (syncing || !hasCredentials()) return;
-  syncing = true;
-
+  if (isSyncing() || !hasCredentials()) return;
   try {
     await refresh();
-    warnIfBackendStale();
   } catch (error) {
     if (error.code === 'UNAUTHORIZED' || error.code === 'NOT_CONFIGURED') {
       reset();
       toast(error.message);
-      openSetup();
+      showCover();
     } else if (!quiet || !isRetryable(error)) {
       toast(error.message);
     }
-  } finally {
-    syncing = false;
   }
 }
 
-/* --- Screen --------------------------------------------------------------- */
-
-function filterIndex(value) {
-  return Math.max(0, FILTERS.findIndex((entry) => entry.value === value));
+function paintSyncButton() {
+  const count = pendingCount();
+  const busy = isSyncing();
+  syncButton.hidden = !(count > 0 || busy);
+  syncButton.classList.toggle('is-syncing', busy);
+  syncLabel.textContent = count + ' waiting';
 }
 
-function paintHeader() {
+/* --- Tabs ----------------------------------------------------------------- */
+
+function paintTabbar() {
   const tab = getTab();
-  const quiz = tab === 'quiz';
-
-  filterElement.hidden = quiz;
-
-  // The List tab's label is the order the list is in; see js/sort.js.
-  sortLabel.textContent = getSortLabel();
-
-  const filter = getFilter();
-  filterElement.dataset.active = filter;
-  filterElement.style.setProperty('--filter-index', String(filterIndex(filter)));
-  filterElement.querySelectorAll('.filter__tab').forEach((tab) => {
-    tab.setAttribute('aria-selected', tab.dataset.filter === filter ? 'true' : 'false');
+  tabbar.style.setProperty('--tab-index', String(TABS.indexOf(tab)));
+  tabbar.querySelectorAll('.tabbar__tab').forEach((button) => {
+    const active = button.dataset.tab === tab;
+    button.setAttribute('aria-current', active ? 'page' : 'false');
   });
 
-  tabbarElement.querySelectorAll('.tabbar__tab').forEach((tab) => {
-    const active = tab.dataset.tab === getTab();
-    tab.classList.toggle('is-active', active);
-    tab.setAttribute('aria-pressed', active ? 'true' : 'false');
+  const sort = getSortTab();
+  listBadge.textContent = sort.badge;
+  listTitle.textContent = sort.title;
+  listTab.setAttribute('aria-label', getSortLabel());
+}
+
+function paintFilter() {
+  const filter = getFilter();
+  const index = Math.max(0, FILTERS.findIndex((entry) => entry.value === filter));
+  filterElement.style.setProperty('--index', String(index));
+  filterElement.querySelectorAll('.segmented__option').forEach((option) => {
+    option.setAttribute('aria-selected', option.dataset.value === filter ? 'true' : 'false');
+  });
+}
+
+function showTab() {
+  const tab = getTab();
+  const changed = tab !== shownTab;
+  shownTab = tab;
+
+  Object.entries(screens).forEach(([name, screen]) => {
+    screen.hidden = name !== tab;
   });
 
-  // Only the list has somewhere to put a new word, and on the other tabs the
-  // button would sit on top of a card.
-  addButton.hidden = tab !== 'list';
-}
-
-/** Slides the arriving content in from the side it came from. */
-function animateView(element, kind) {
-  const classes = ['view-in-forward', 'view-in-back', 'view-in-fade'];
-  element.classList.remove(...classes);
-  // Force a reflow so the animation restarts even on a rapid back-and-forth.
-  void element.offsetWidth;
-  element.classList.add('view-in-' + kind);
-  setTimeout(() => element.classList.remove(...classes), VIEW_ANIMATION_MS);
-}
-
-function renderCurrent() {
-  const tab = getTab();
-  const filter = getFilter();
-  // A different tab is a different screen: start it at the top,
-  // and enter it from the side of the control that was tapped.
-  let entrance = null;
-  if (tab !== previousTab) {
-    entrance = 'fade';
-  } else if (filter !== previousFilter) {
-    entrance = filterIndex(filter) > filterIndex(previousFilter) ? 'forward' : 'back';
-  }
-  previousFilter = filter;
-  previousTab = tab;
-
-  wordListElement.hidden = tab !== 'list';
-  cardsElement.hidden = tab !== 'cards';
-  quizHomeElement.hidden = tab !== 'quiz';
-  // The deck does its own snap scrolling, so the page must stop scrolling.
-  mainElement.classList.toggle('is-cards', tab === 'cards');
-  // Both of these centre their content on the screen, which needs the room
-  // kept clear for the add button back; see components.css.
-  mainElement.classList.toggle('is-quiz-home', tab === 'quiz');
-
-  if (tab === 'quiz') {
-    hideEmpty();
-    renderQuizHome();
-  } else if (tab === 'cards') {
-    renderCards();
-  } else {
-    renderList();
-  }
-
-  paintHeader();
-
-  if (entrance) {
-    mainElement.scrollTop = 0;
-    cardsElement.scrollTop = 0;
-    const arriving = tab === 'quiz' ? quizHomeElement : tab === 'cards' ? cardsElement : wordListElement;
-    animateView(arriving, entrance);
+  if (changed) {
+    const screen = screens[tab];
+    screen.classList.remove('is-entering');
+    void screen.offsetWidth;
+    screen.classList.add('is-entering');
+    if (tab === 'cards') enterCards();
+    if (tab === 'settings') enterSettings();
   }
 }
 
-/* --- Archiving ------------------------------------------------------------ */
+function renderAll() {
+  paintTabbar();
+  paintFilter();
+  paintSyncButton();
+  showTab();
+  renderList();
+  renderCards();
+  syncDetail();
+  paintStatus();
+}
 
-/**
- * Left archives, right restores. Only the swipe that would change something
- * is offered, so a word already archived cannot be archived again.
- */
+/** Flips the list's order: shows at once, from the first word. */
+function flipOrder() {
+  cycleSort();
+  listBadge.classList.remove('is-changed');
+  void listBadge.offsetWidth;
+  listBadge.classList.add('is-changed');
+  listScroller.scrollTop = 0;
+}
+
+function wireTabbar() {
+  tabbar.addEventListener('click', (event) => {
+    const button = event.target.closest('.tabbar__tab');
+    if (!button) return;
+    const wanted = button.dataset.tab;
+    const already = getTab() === wanted;
+
+    if (wanted === 'list' && already) {
+      if (Date.now() - heldAt > 1500) flipOrder();
+      return;
+    }
+    if (wanted === 'cards' && already) {
+      reselectCards();
+      return;
+    }
+    setTab(wanted);
+  });
+
+  // Holding the List tab down adds a word (phone only: on iPad there is +).
+  let timer = 0;
+  const cancel = () => clearTimeout(timer);
+  listTab.addEventListener('pointerdown', (event) => {
+    if (isWide() || event.button > 0) return;
+    cancel();
+    timer = setTimeout(() => {
+      heldAt = Date.now();
+      if (navigator.vibrate) navigator.vibrate(10);
+      openCreateForm();
+    }, HOLD_MS);
+  });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach((name) => listTab.addEventListener(name, cancel));
+  listTab.addEventListener('contextmenu', (event) => event.preventDefault());
+}
+
+/* --- Large titles ---------------------------------------------------------- */
+
+/** The small title shows in the bar once the large one has scrolled under it. */
+function wireLargeTitles() {
+  document.querySelectorAll('.scroller').forEach((scroller) => {
+    const navbar = scroller.querySelector('.navbar');
+    const title = scroller.querySelector('.large-title');
+    if (!navbar || !title) return;
+    const update = () => {
+      if (!scroller.clientHeight) return;
+      const collapsed = scroller.scrollTop > title.offsetTop + title.offsetHeight - navbar.offsetHeight - 4;
+      navbar.classList.toggle('is-collapsed', collapsed);
+    };
+    scroller.addEventListener('scroll', update, { passive: true });
+    // A hidden screen measures as nothing: look again once it has a size.
+    if ('ResizeObserver' in window) new ResizeObserver(update).observe(scroller);
+    update();
+  });
+}
+
+/* --- Archiving by swipe ---------------------------------------------------- */
+
 function allowsSwipe(id, direction) {
   const word = getWord(id);
   if (!word) return false;
   return direction === LEFT ? !isArchived(word) : isArchived(word);
 }
 
-/** Either way the word leaves the tab it was on, so the rows close up. */
-function staysAfterSwipe() {
-  return false;
-}
-
-/**
- * Archives or restores one word.
- *
- * Returns as soon as the change is on screen, not when the sheet has it. The
- * store applies it locally and commits before it sends, so the row has
- * already gone by then; waiting for the network would only mean the next row
- * could not be swiped until this one came back. Several can now be on their
- * way at once, which is what the outbox was for.
- *
- * The confirmation is the one thing still waited on — two of those at once
- * would be two dialogs over each other.
- */
+/** Left archives, after asking; right (under Archived) restores at once. */
 async function performSwipe(id, direction) {
   const archiving = direction === LEFT;
   const word = getWord(id);
   if (!word) return;
-
-  // Archiving takes a word off three screens at once, so it asks first.
-  // Restoring only undoes that.
-  if (archiving && !(await confirmArchive(word))) {
-    // Nothing changed, so nothing re-renders on its own; put the row back.
-    renderCurrent();
-    return;
-  }
-
-  // The rows after it glide up into the gap it leaves.
-  animateNextReflow();
-
-  setArchived(id, archiving)
-    .then(() => toast(archiving ? 'Archived.' : 'Restored.'))
-    .catch((error) => {
-      // The store has already put the word back where it was; the list just
-      // has to be told.
-      toast(error.message);
-      renderCurrent();
-    });
+  if (archiving && !(await confirmArchive(word))) return;
+  setArchived(id, archiving).catch((error) => {
+    toast(error.message);
+    renderList();
+  });
 }
 
-/* --- Service worker ------------------------------------------------------- */
+/* --- Service worker -------------------------------------------------------- */
 
 /**
  * A new worker installs, activates and claims this page on its own; all that
  * is left here is to reload once so the running code matches the shell that
- * has just taken over.
+ * has just taken over — never while something is being typed.
  */
 function initServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
 
-  navigator.serviceWorker.register('./sw.js').catch(() => {
-    // Offline support is a bonus; the app works fine without it.
-  });
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
 
-  // On the very first install the worker claims the page without an update
-  // having happened; reloading then would be a pointless flash.
   const hadController = Boolean(navigator.serviceWorker.controller);
   let reloading = false;
 
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!hadController || reloading) return;
     reloading = true;
-
-    // Never yank the page out from under someone mid-entry, or mid-quiz.
-    if (document.querySelector('dialog[open]') || isQuizRunning()) {
-      const retry = setInterval(() => {
-        if (!document.querySelector('dialog[open]') && !isQuizRunning()) {
-          clearInterval(retry);
-          window.location.reload();
-        }
-      }, 1000);
+    const busy = () => document.querySelector('dialog[open]') || isCoverShown();
+    if (!busy()) {
+      window.location.reload();
       return;
     }
-
-    window.location.reload();
+    const retry = setInterval(() => {
+      if (busy()) return;
+      clearInterval(retry);
+      window.location.reload();
+    }, 1000);
   });
 }
 
-/* --- Start ---------------------------------------------------------------- */
+/* --- Start ----------------------------------------------------------------- */
 
 function wireUi() {
-  subscribe(renderCurrent);
-  subscribeView(renderCurrent);
+  applyTheme();
+  hydrateIcons();
 
-  // Shared dialogs first: the views below open them.
-  initPicker();
+  subscribe(renderAll);
+  subscribeView(renderAll);
+
   initConfirm();
-
-  initList(openDetail);
+  initList({ onSelect: showWord, onAdd: openCreateForm });
   initCards();
-  initQuiz({ onChange: renderCurrent });
-  initDetail({ onEdit: openEditForm });
-  initForm({
-    afterSave: (saved) => {
-      if (saved) highlightNew(saved.id);
-      renderCurrent();
-      syncDetail();
-    },
-  });
-  initSetup({
-    onConnected: () => {
-      toast('Connected.');
-      sync(false);
-    },
-  });
-  initSort(renderCurrent);
+  initDetail({ onEdit: openEditForm, onSelect: setSelected });
+  initForm();
+  initSettings({ onConnected: () => sync(false) });
+  initSort(renderAll);
   initInstallHint();
 
+  wireTabbar();
+  wireLargeTitles();
+
   addButton.addEventListener('click', openCreateForm);
-  settingsButton.addEventListener('click', () => openSetup({ manual: true }));
+  syncButton.addEventListener('click', () => sync(false));
+  shuffleButton.addEventListener('click', reshuffle);
 
   filterElement.addEventListener('click', (event) => {
-    const tab = event.target.closest('.filter__tab');
-    if (tab) setFilter(tab.dataset.filter);
+    const option = event.target.closest('.segmented__option');
+    if (option) setFilter(option.dataset.value);
   });
 
-  // Tapping the tab you are already on does the thing that tab is for again:
-  // the list steps to the next order, the deck deals a fresh hand.
-  tabbarElement.addEventListener('click', (event) => {
-    const tab = event.target.closest('.tabbar__tab');
-    if (!tab) return;
-
-    const wanted = tab.dataset.tab;
-    const already = getTab() === wanted;
-
-    if (wanted === 'cards') {
-      shuffleCards();
-      if (already) renderCurrent();
-    } else if (wanted === 'list' && already) {
-      cycleSort();
-      sortLabel.classList.remove('is-changed');
-      // Restart the swap even on a quick second tap.
-      void sortLabel.offsetWidth;
-      sortLabel.classList.add('is-changed');
-    }
-
-    setTab(wanted);
-  });
-
-  // Left puts a word aside, right brings it back. Only the list has rows.
-  enableRowSwipe(wordListElement, {
+  enableRowSwipe(wordList, {
     canSwipe: () => getTab() === 'list',
     allows: allowsSwipe,
-    stays: staysAfterSwipe,
+    // Archiving asks first, so the row goes back into place for the question.
+    stays: (id, direction) => direction === LEFT,
     perform: performSwipe,
   });
 
-  // iOS suspends standalone web apps aggressively; re-sync whenever the app
-  // comes back to the foreground rather than polling on a timer. Going away
-  // is the last chance to push quiz answers before the app is frozen.
+  onWideChange((wide) => {
+    relayoutDetail(wide);
+    renderAll();
+  });
+
+  // Back in front: pull; going away: push what is queued.
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') sync(true);
     else flush().catch(() => {});
   });
   window.addEventListener('online', () => sync(true));
 
-  // Paint the cached data first, then reconcile with the sheet.
-  renderCurrent();
+  // Paint the cached words first, then reconcile with the sheet.
+  renderAll();
 
   if (hasCredentials()) sync(true);
-  else openSetup();
+  else showCover();
 }
 
 function start() {
-  // The updater has to run even when the interface fails to come up. Without
-  // this, one bad release can never be replaced by a good one: the code that
-  // fetches the fix is the same code that just crashed.
+  // The updater has to run even when the interface fails to come up, or one
+  // bad release could never be replaced by a good one.
   try {
     wireUi();
   } catch (error) {
     console.error('VocabSync: interface failed to initialise.', error);
   }
-
   initServiceWorker();
 }
 

@@ -1,21 +1,16 @@
 /**
- * swipe-row.js — drag a word sideways to file it: right for known, left for
- * unknown.
+ * swipe-row.js — drag a word sideways: left to archive it, right (under
+ * Archived) to restore it, as the native list's swipe actions do.
  *
- * Only the direction that would change something is available. A word that is
- * already known has nothing to gain from another rightward drag, so that drag
- * is left to scrolling instead of pulling the row for no result. The direction
- * is settled from the first few pixels and never revisited, so the list can
- * still be scrolled vertically without the rows twitching sideways.
- *
- * There is no confirmation: the change is one swipe from being undone. What
- * happens after the threshold depends on whether the word is still meant to be
- * on screen afterwards — under a tab it no longer belongs to, the row slides
- * out and the gap closes; under All it springs back and takes its new colour.
+ * Only the direction that would change something is available; the other is
+ * left to scrolling. The direction is settled from the first few pixels and
+ * never revisited, so the list can still be scrolled vertically without the
+ * rows twitching sideways. Past the threshold the row slides out and the gap
+ * closes; app.js asks before archiving and puts the row back if the answer
+ * is no.
  *
  * Nothing here holds on to a DOM node across an await. The list re-renders on
- * store changes, so a node captured before a step is often not the node on
- * screen after it. Each step looks the row up again by word id, and simply
+ * store changes, so each step looks the row up again by word id, and simply
  * does nothing if it has gone.
  */
 

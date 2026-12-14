@@ -43,9 +43,6 @@ export const DEFAULT_COLOR = 'default';
 export const YOUGLISH_BASE = 'https://youglish.com/pronounce/';
 export const YOUGLISH_LANGUAGE = 'english';
 
-/** Everything else about a word: definitions, usage, images. */
-export const DUCKDUCKGO_BASE = 'https://duckduckgo.com/?q=';
-
 export const STORAGE_KEYS = {
   credentials: 'vocabsync.credentials.v1',
   words: 'vocabsync.words.v1',
@@ -54,23 +51,12 @@ export const STORAGE_KEYS = {
   sort: 'vocabsync.sort.v1',
   filter: 'vocabsync.filter.v2',
   backendVersion: 'vocabsync.backend-version.v1',
+  theme: 'vocabsync.theme.v1',
+  tab: 'vocabsync.tab.v1',
 };
 
 /**
- * The "don't know this" label, as stored in the sheet's status column. A
- * word without it has a blank status.
- *
- * Nothing on screen shows this. It survives as the input to the scheduler: a
- * missed word is labelled, a labelled word comes round at a fraction of its
- * usual gap, and LABEL_CLEAR_STREAK right answers clear it. Keeping it out of
- * sight is deliberate — it is a detail of how often a word is asked, not a
- * verdict on the reader.
- */
-export const STATUS_UNKNOWN = 'unknown';
-
-/**
- * Archived, as stored in the sheet's own archived column. It is deliberately
- * not a status: a word can be archived and still carry the quiz label.
+ * Archived, as stored in the sheet's own archived column.
  *
  * Archiving never touches the folder column, so restoring a word puts it back
  * where it came from without anything having to remember where that was.
@@ -85,22 +71,10 @@ export const FILTERS = [
   { value: FILTER_ARCHIVED, label: 'Archived' },
 ];
 
-/** Correct answers in a row that take the "don't know this" label off. */
-export const LABEL_CLEAR_STREAK = 3;
-
-/**
- * While there are words waiting to be asked again, a word never asked before
- * is let in at most once in this many questions.
- */
-export const NEW_WORD_EVERY = 4;
-
-/** Quiz answers are sent to the sheet this many at a time. */
-export const QUIZ_FLUSH_EVERY = 5;
-
 /**
  * The Code.gs version this build needs. Anything lower means the deployment
- * predates a feature the app is already using — quiz progress, for instance,
- * gets written nowhere.
+ * predates a feature the app is already using, and those columns get written
+ * nowhere.
  */
 export const REQUIRED_BACKEND_VERSION = 9;
 

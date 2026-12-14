@@ -21,7 +21,7 @@ remove('vocabsync.folders.v2');
 /**
  * Every field the sheet stores for a word. An update rewrites the whole row,
  * so anything a caller leaves out has to be filled from what is already
- * known — including the quiz schedule, which no form edits, and `folder`,
+ * known — including the old quiz schedule columns, which nothing edits now, and `folder`,
  * which nothing shows any more. It is carried through rather than dropped
  * because the column still says which subject a word came from, and an edit
  * that silently blanked that would be throwing away someone's filing.
@@ -39,6 +39,9 @@ const BATCH_LIMIT = 25;
 const BATCH_VERSION = 8;
 
 const listeners = new Set();
+
+/** True while a refresh is on its way; the list's sync button turns. */
+let syncing = false;
 
 /* --- Subscriptions -------------------------------------------------------- */
 
@@ -72,7 +75,7 @@ export function isArchived(word) {
   return word.archived === ARCHIVED_ON;
 }
 
-/** Everything in circulation: the list, the deck and the quiz all use this. */
+/** Everything in circulation: the list and the deck both use this. */
 export function getLiveWords() {
   return words.filter((word) => !isArchived(word));
 }
@@ -180,7 +183,7 @@ function leadingUpdates() {
  * queue keeps its ordering; entries the server rejects outright are dropped,
  * because retrying them forever would wedge the queue.
  *
- * Consecutive updates — a run of quiz answers, usually — go in one request
+ * Consecutive updates go in one request
  * when the deployment is new enough to take them that way.
  */
 async function runFlush() {
@@ -245,6 +248,34 @@ export function pendingCount() {
   return outbox.length;
 }
 
+export function isSyncing() {
+  return syncing;
+}
+
+/**
+ * True while a new word's create is still on its way to the sheet: it has
+ * no id yet, and nothing queued to fold a change into either.
+ */
+export function isAwaitingId(id) {
+  const word = getWord(id);
+  return Boolean(word && isLocalOnly(word)
+    && !outbox.some((entry) => entry.op === 'create' && entry.localId === id));
+}
+
+/**
+ * A word made while offline waits in the queue as a create. Until it has an
+ * id there is nothing to update or delete on the sheet, so a change is folded
+ * into that create instead.
+ */
+function rewriteQueuedCreate(id, word) {
+  const index = outbox.findIndex((entry) => entry.op === 'create' && entry.localId === id);
+  if (index === -1) return false;
+  const fields = storedFieldsOf(word);
+  delete fields.id;
+  outbox = outbox.map((entry, at) => (at === index ? { op: 'create', localId: id, fields } : entry));
+  return true;
+}
+
 /* --- Local mutation helpers ----------------------------------------------- */
 
 function replaceLocal(id, next) {
@@ -299,15 +330,21 @@ function mergeRemote(remote) {
 
 /** Push anything queued, then pull the authoritative snapshot. */
 export async function refresh() {
-  await flushOutbox();
-  const snapshot = await api.list();
-  // snapshot.folders is ignored: the sheet still keeps them, and the one-off
-  // job that moves words out still reads them, but nothing on screen does.
-  mergeRemote(snapshot.words);
-  commit();
+  syncing = true;
+  emit();
+  try {
+    await flushOutbox();
+    const snapshot = await api.list();
+    // snapshot.folders is ignored: the sheet still keeps them, and the one-off
+    // job that moves words out still reads them, but nothing on screen does.
+    mergeRemote(snapshot.words);
+  } finally {
+    syncing = false;
+    commit();
+  }
 }
 
-/** Push anything queued, without pulling. Used as the quiz goes along. */
+/** Push anything queued, without pulling. Used as the app goes away. */
 export async function flush() {
   if (!outbox.length) return;
   try {
@@ -362,8 +399,15 @@ export async function updateWord(changes) {
     pending: true,
   });
   replaceLocal(fields.id, optimistic);
-  // This rewrite carries the latest of everything, quiz progress included,
-  // so anything older still waiting for this word is obsolete.
+
+  // Still waiting for its id: fold the change into the queued create.
+  if (isLocalOnly(previous) && rewriteQueuedCreate(fields.id, optimistic)) {
+    commit();
+    return optimistic;
+  }
+
+  // This rewrite carries the latest of everything, so anything older still
+  // waiting for this word is obsolete.
   dropQueuedUpdates(fields.id);
   const token = supersede(fields.id);
   commit();
@@ -397,8 +441,8 @@ export async function updateWord(changes) {
  * Archives a word, or puts it back.
  *
  * The folder column is never touched, so restoring needs no bookkeeping at
- * all: the word simply reappears where it always was, with its quiz schedule
- * and its hidden label intact. archivedFrom is written alongside as a record
+ * all: the word simply reappears where it always was, with every other
+ * column intact. archivedFrom is written alongside as a record
  * of that folder, for the one case the folder column cannot cover — the
  * folder being deleted while the word is away.
  */
@@ -414,27 +458,6 @@ export function setArchived(id, on) {
   return updateWord(changes);
 }
 
-/**
- * Records one quiz answer: the new schedule, and the label if it changed.
- *
- * Applied locally at once and queued rather than sent, so the next card never
- * waits on the network. The quiz calls flush() every few answers and when it
- * ends; anything still queued goes with the next sync regardless.
- */
-export function recordAnswer(id, changes) {
-  const previous = getWord(id);
-  if (!previous) return null;
-
-  const fields = Object.assign(storedFieldsOf(previous), changes);
-  const next = Object.assign({}, previous, fields, { pending: true });
-
-  replaceLocal(id, next);
-  dropQueuedUpdates(id);
-  enqueue({ op: 'update', fields });
-  commit();
-  return next;
-}
-
 export async function deleteWord(id) {
   const previous = getWord(id);
   if (!previous) return;
@@ -444,6 +467,13 @@ export async function deleteWord(id) {
   // An update already on its way would otherwise answer after this and put
   // the word back; see the note on `latest`.
   supersede(id);
+
+  // Never reached the sheet: dropping the queued create is the whole delete.
+  if (isLocalOnly(previous) && outbox.some((entry) => entry.op === 'create' && entry.localId === id)) {
+    outbox = outbox.filter((entry) => !(entry.op === 'create' && entry.localId === id));
+    commit();
+    return;
+  }
   commit();
 
   try {

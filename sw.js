@@ -25,19 +25,16 @@
  * Bump CACHE_VERSION on every release.
  */
 
-var CACHE_VERSION = 'v48';
+var CACHE_VERSION = 'v49';
 var CACHE_NAME = 'vocabsync-' + CACHE_VERSION;
 
 var SHELL = [
   './',
   './index.html',
   './manifest.json',
-  './css/theme.css',
-  './css/layout.css',
-  './css/components.css',
-  './css/animations.css',
-  './js/app.js',
+  './css/app.css',
   './js/api.js',
+  './js/app.js',
   './js/auth.js',
   './js/cards.js',
   './js/config.js',
@@ -45,19 +42,18 @@ var SHELL = [
   './js/detail.js',
   './js/dialog.js',
   './js/form.js',
+  './js/icons.js',
   './js/install-hint.js',
   './js/links.js',
   './js/list.js',
-  './js/picker.js',
-  './js/quiz.js',
-  './js/scheduler.js',
   './js/scroll-lock.js',
-  './js/setup.js',
+  './js/settings.js',
   './js/sort.js',
   './js/storage.js',
   './js/store.js',
   './js/swipe-row.js',
   './js/swipe.js',
+  './js/theme.js',
   './js/toast.js',
   './js/view.js',
   './icons/icon.svg',

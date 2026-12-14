@@ -1,8 +1,8 @@
 /**
  * sort.js — ordering of the word list.
  *
- * There is no sort screen: the List tab's own label is the order, and tapping
- * that tab again steps to the next one. This module owns the order and the
+ * There is no sort screen: the List tab's own label is the order (NEW / OLD,
+ * as on the iPhone), and choosing that tab again flips it. This module owns the order and the
  * wording; the tab bar just shows what it is told.
  *
  * Two orders, both by date. A–Z and Z–A were dropped: with the tab label as
@@ -16,8 +16,8 @@ import { readJson, writeJson } from './storage.js';
 
 /** The order they step through, and the label each shows on the tab. */
 const MODES = [
-  { value: 'newest', label: 'New–Old' },
-  { value: 'oldest', label: 'Old–New' },
+  { value: 'newest', label: 'New–Old', badge: 'NEW', title: 'Newest' },
+  { value: 'oldest', label: 'Old–New', badge: 'OLD', title: 'Oldest' },
 ];
 
 const COMPARATORS = {
@@ -59,6 +59,11 @@ export function sortWords(words) {
 export function getSortLabel() {
   const mode = MODES.find((entry) => entry.value === current);
   return mode ? mode.label : MODES[0].label;
+}
+
+/** The tab's own wording: the badge on a phone, the name on iPad. */
+export function getSortTab() {
+  return MODES.find((entry) => entry.value === current) || MODES[0];
 }
 
 /** Steps to the next order and returns its label. */

@@ -1,37 +1,32 @@
 /**
- * scroll-lock.js — freeze the list behind an open dialog.
+ * scroll-lock.js — freeze the screen behind an open dialog.
  *
- * The shell already keeps <body> from scrolling, but the list itself is a
- * scroller. Without this, a swipe that starts on a sheet and continues past it
- * would carry on scrolling the page underneath.
- *
- * Reference counted, because a picker can open on top of the form sheet.
+ * iOS lets a scroll gesture leak through a modal to whatever scrolls behind
+ * it. Locking the visible screen's scroller for as long as anything modal is
+ * open stops that. Nested dialogs share one lock through a depth count.
  */
 
 let depth = 0;
-let savedScrollTop = 0;
+let locked = [];
 
-function scroller() {
-  return document.querySelector('.app-main');
+function scrollers() {
+  return Array.from(document.querySelectorAll('.screen:not([hidden]) .scroller, .screen:not([hidden]) .cards'));
 }
 
 export function lock() {
   depth += 1;
   if (depth > 1) return;
-
-  const element = scroller();
-  if (!element) return;
-  savedScrollTop = element.scrollTop;
-  element.classList.add('is-locked');
+  locked = scrollers().map((element) => ({ element, top: element.scrollTop }));
+  locked.forEach(({ element }) => element.classList.add('is-locked'));
 }
 
 export function unlock() {
   if (depth === 0) return;
   depth -= 1;
   if (depth > 0) return;
-
-  const element = scroller();
-  if (!element) return;
-  element.classList.remove('is-locked');
-  element.scrollTop = savedScrollTop;
+  locked.forEach(({ element, top }) => {
+    element.classList.remove('is-locked');
+    element.scrollTop = top;
+  });
+  locked = [];
 }
